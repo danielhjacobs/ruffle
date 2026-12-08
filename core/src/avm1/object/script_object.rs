@@ -786,6 +786,20 @@ impl<'gc> Object<'gc> {
     }
 
     /// Checks if the object has a given named property on itself that is
+    /// virtual, ignoring SWF-version visibility flags.
+    pub(crate) fn has_own_virtual_ignoring_swf_version(
+        self,
+        activation: &mut Activation<'_, 'gc>,
+        name: AvmString<'gc>,
+    ) -> bool {
+        self.0
+            .borrow()
+            .properties
+            .get(name, activation.is_case_sensitive())
+            .is_some_and(|property| property.is_virtual())
+    }
+
+    /// Checks if the object has a given named property on itself that is
     /// virtual.
     pub(crate) fn has_own_virtual(
         self,
@@ -793,7 +807,7 @@ impl<'gc> Object<'gc> {
         name: AvmString<'gc>,
     ) -> bool {
         if let Some(zuper) = self.as_super_object() {
-            // `super` forwards property membership tests to its underlying object,
+            // `super` forwards property membership tests to the underlying object,
             // even though it can't be enumerated.
             return zuper.this().has_own_virtual(activation, name);
         }
@@ -806,7 +820,6 @@ impl<'gc> Object<'gc> {
                 property.is_virtual() && property.allow_swf_version(activation.swf_version())
             })
     }
-
     /// Checks if a named property appears when enumerating the object.
     pub fn is_property_enumerable(
         self,
