@@ -160,19 +160,6 @@ fn collect_local_connection_references(
         AmfValue::ECMAArray { data, .. } => {
             register_amf0_referenceable_value(next_index);
 
-            if matches!(location, DeserializationLocation::TopLevel) {
-                for value in &data.dense {
-                    collect_local_connection_references(
-                        value,
-                        argument_index,
-                        DeserializationLocation::ObjectProperty,
-                        next_index,
-                        xml_values,
-                        references,
-                    );
-                }
-            }
-
             for entry in &data.elements {
                 collect_local_connection_references(
                     entry.value(),
