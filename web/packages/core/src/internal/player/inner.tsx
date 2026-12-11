@@ -2647,3 +2647,275 @@ function detectBrowserDirection(): string {
 
     return "ltr";
 }
+
+type DocumentNamedAccessGetter = () =>
+    HTMLElement | HTMLCollectionOf<HTMLElement> | undefined;
+
+const documentNamedAccessElements = new Map<string, Set<HTMLElement>>();
+const documentNamedAccessNames = new WeakMap<HTMLElement, Set<string>>();
+const documentNamedAccessGetters = new Map<string, DocumentNamedAccessGetter>();
+
+/**
+ * Find native elements which participate in Document named access for a name.
+ * Ruffle elements are tracked separately because their custom-element names
+ * are not part of the browser's native named-access algorithm.
+ *
+ * @param name - The name to find.
+ * @returns The matching native elements.
+ */
+function getNativeDocumentNamedAccessElements(name: string): HTMLElement[] {
+    return Array.from(
+        document.querySelectorAll<HTMLElement>(
+            "embed, form, iframe, img, object",
+        ),
+    ).filter(
+        (element) =>
+            element.getAttribute("name") === name ||
+            (element.localName === "object" && element.id === name),
+    );
+}
+
+/**
+ * Get the current elements represented by a document named accessor, in tree
+ * order. Querying on demand keeps both the accessor and previously returned
+ * collections live as the document changes.
+ *
+ * @param name - The name whose elements should be resolved.
+ * @returns The matching elements in tree order.
+ */
+function getDocumentNamedAccessElements(name: string): HTMLElement[] {
+    const elements = new Set(getNativeDocumentNamedAccessElements(name));
+
+    for (const element of documentNamedAccessElements.get(name) ?? []) {
+        if (element.isConnected) {
+            elements.add(element);
+        }
+    }
+
+    return Array.from(elements).sort((a, b) => {
+        const position = a.compareDocumentPosition(b);
+        if (position & Node.DOCUMENT_POSITION_DISCONNECTED) {
+            return 0;
+        }
+        if (position & Node.DOCUMENT_POSITION_FOLLOWING) {
+            return -1;
+        }
+        if (position & Node.DOCUMENT_POSITION_PRECEDING) {
+            return 1;
+        }
+        return 0;
+    });
+}
+
+/**
+ * Create a live HTMLCollection-compatible view over a resolver.
+ *
+ * @param resolveElements - Resolves the elements in the collection.
+ * @returns A live collection view.
+ */
+function makeDocumentNamedAccessCollection(
+    resolveElements: () => HTMLElement[],
+): HTMLCollectionOf<HTMLElement> {
+    const base = Object.create(
+        HTMLCollection.prototype,
+    ) as HTMLCollectionOf<HTMLElement>;
+
+    Object.defineProperties(base, {
+        length: {
+            get: () => resolveElements().length,
+            enumerable: true,
+            configurable: true,
+        },
+        item: {
+            value: (index: number): HTMLElement | null =>
+                resolveElements()[index] ?? null,
+            configurable: true,
+        },
+        namedItem: {
+            value: (name: string): HTMLElement | null =>
+                resolveElements().find(
+                    (element) =>
+                        element.id === name ||
+                        element.getAttribute("name") === name,
+                ) ?? null,
+            configurable: true,
+        },
+    });
+
+    Object.defineProperty(base, Symbol.iterator, {
+        value: function* (): Iterator<HTMLElement> {
+            yield* resolveElements();
+        },
+        configurable: true,
+    });
+
+    return new Proxy(base, {
+        get(target, property, receiver) {
+            if (
+                typeof property === "string" &&
+                /^(0|[1-9][0-9]*)$/.test(property)
+            ) {
+                return resolveElements()[Number(property)];
+            }
+            return Reflect.get(target, property, receiver);
+        },
+        has(target, property) {
+            if (
+                typeof property === "string" &&
+                /^(0|[1-9][0-9]*)$/.test(property)
+            ) {
+                return Number(property) < resolveElements().length;
+            }
+            return Reflect.has(target, property);
+        },
+    }) as HTMLCollectionOf<HTMLElement>;
+}
+
+/**
+ * Check whether an existing own document property is the browser's native
+ * named access result, rather than a property explicitly installed by a page.
+ *
+ * @param name - The name of the document property.
+ * @returns Whether the property currently contains native named access.
+ */
+function isNativeDocumentNamedAccessProperty(name: string): boolean {
+    const nativeElements = getNativeDocumentNamedAccessElements(name);
+    const value = (document as unknown as Record<string, unknown>)[name];
+
+    if (value instanceof HTMLElement) {
+        return nativeElements.includes(value);
+    }
+
+    if (value instanceof HTMLCollection) {
+        const elements = Array.from(value);
+        return (
+            elements.length > 0 &&
+            elements.every((element) =>
+                nativeElements.includes(element as HTMLElement),
+            )
+        );
+    }
+
+    return false;
+}
+
+/**
+ * Install a document accessor for a name currently used by a connected Ruffle
+ * polyfill element. Existing page-defined own properties are left untouched.
+ *
+ * @param name - The name to install.
+ */
+function ensureDocumentNamedAccessor(name: string): void {
+    let getter = documentNamedAccessGetters.get(name);
+    if (!getter) {
+        getter = () => {
+            const resolveElements = () => getDocumentNamedAccessElements(name);
+            const elements = resolveElements();
+            if (elements.length === 1) {
+                return elements[0];
+            }
+            if (elements.length > 1) {
+                return makeDocumentNamedAccessCollection(resolveElements);
+            }
+            return undefined;
+        };
+    }
+
+    const descriptor = Object.getOwnPropertyDescriptor(document, name);
+    if (descriptor?.get === getter) {
+        return;
+    }
+    if (descriptor && !isNativeDocumentNamedAccessProperty(name)) {
+        return;
+    }
+
+    try {
+        Object.defineProperty(document, name, {
+            get: getter,
+            configurable: true,
+            enumerable: true,
+        });
+        documentNamedAccessGetters.set(name, getter);
+    } catch {
+        // Some host-defined document properties cannot be shadowed.
+    }
+}
+
+/**
+ * Remove a Ruffle element from the registered set for a name.
+ *
+ * @param element - The element to remove.
+ * @param name - The name to remove it from.
+ */
+function removeDocumentNamedAccessorElement(
+    element: HTMLElement,
+    name: string,
+): void {
+    const elements = documentNamedAccessElements.get(name);
+    if (!elements) {
+        return;
+    }
+
+    elements.delete(element);
+    if (elements.size > 0) {
+        ensureDocumentNamedAccessor(name);
+        return;
+    }
+
+    documentNamedAccessElements.delete(name);
+    const getter = documentNamedAccessGetters.get(name);
+    if (
+        getter &&
+        Object.getOwnPropertyDescriptor(document, name)?.get === getter
+    ) {
+        Reflect.deleteProperty(document, name);
+    }
+    documentNamedAccessGetters.delete(name);
+}
+
+/**
+ * Synchronize a connected Ruffle polyfill element's name/id with document
+ * named access. Embed elements participate through name; object elements
+ * participate through both name and id.
+ *
+ * @param element - The Ruffle polyfill element to synchronize.
+ */
+export function updateDocumentNamedAccessors(element: HTMLElement): void {
+    const nextNames = new Set<string>();
+    if (element.isConnected) {
+        const name = element.getAttribute("name");
+        if (name) {
+            nextNames.add(name);
+        }
+        if (element.nodeName === "OBJECT" && element.id) {
+            nextNames.add(element.id);
+        }
+    }
+
+    const previousNames =
+        documentNamedAccessNames.get(element) ?? new Set<string>();
+
+    for (const name of previousNames) {
+        if (!nextNames.has(name)) {
+            removeDocumentNamedAccessorElement(element, name);
+        }
+    }
+
+    for (const name of nextNames) {
+        if (!previousNames.has(name)) {
+            let elements = documentNamedAccessElements.get(name);
+            if (!elements) {
+                elements = new Set<HTMLElement>();
+                documentNamedAccessElements.set(name, elements);
+            }
+            elements.add(element);
+        }
+        ensureDocumentNamedAccessor(name);
+    }
+
+    if (nextNames.size > 0) {
+        documentNamedAccessNames.set(element, nextNames);
+    } else {
+        documentNamedAccessNames.delete(element);
+    }
+}
