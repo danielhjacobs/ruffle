@@ -10,6 +10,8 @@ import {
 import { InnerPlayer } from "./inner.js";
 import { APIVersions } from "../../public/player/index.js";
 import { PlayerV1Impl } from "./impl_v1.js";
+import { FLASH_API_MEMBERS } from "../../public/player/flash.js";
+import type { FlashAPI } from "../../public/player/flash.js";
 
 /**
  * The ruffle player element that should be inserted onto the page.
@@ -43,21 +45,31 @@ export class RufflePlayerElement extends HTMLElement implements PlayerElement {
             this,
             () => this.debugPlayerInfo(),
             (name) => {
-                try {
-                    Object.defineProperty(this, name, {
-                        value: (...args: unknown[]) => {
-                            return this.#inner.callExternalInterface(
-                                name,
-                                args,
-                            );
-                        },
-                        configurable: true,
-                    });
-                } catch (error) {
-                    console.warn(
-                        `Error setting ExternalInterface legacy callback for ${name}`,
-                        error,
-                    );
+                const callback = (...args: unknown[]) =>
+                    this.#inner.callExternalInterface(name, args);
+                const targets: HTMLElement[] = [this];
+
+                // A legacy Flash <object> can wrap an <embed>. Ruffle replaces
+                // the embed, but browsers may keep exposing the native object
+                // for both document and window named access. Mirror the
+                // ExternalInterface callback onto that wrapper as well.
+                const objectWrapper = this.getLegacyObjectWrapper();
+                if (objectWrapper) {
+                    targets.push(objectWrapper);
+                }
+
+                for (const target of targets) {
+                    try {
+                        Object.defineProperty(target, name, {
+                            value: callback,
+                            configurable: true,
+                        });
+                    } catch (error) {
+                        console.warn(
+                            `Error setting ExternalInterface legacy callback for ${name}`,
+                            error,
+                        );
+                    }
                 }
             },
         );
@@ -80,6 +92,65 @@ export class RufflePlayerElement extends HTMLElement implements PlayerElement {
 
     connectedCallback(): void {
         this.#inner.updateStyles();
+        this.exposeFlashAPIOnObjectWrapper();
+    }
+
+    /**
+     * Expose the Flash scripting API on a matching native object wrapper.
+     *
+     * The browser may continue returning the native object for named access
+     * after Ruffle replaces its nested embed. Forwarding the complete
+     * FlashAPI member list keeps that object usable as the movie element.
+     */
+    private exposeFlashAPIOnObjectWrapper(): void {
+        const objectWrapper = this.getLegacyObjectWrapper();
+        if (!objectWrapper) {
+            return;
+        }
+
+        const player = this as unknown as Record<keyof FlashAPI, unknown>;
+        for (const name of Object.keys(FLASH_API_MEMBERS) as Array<
+            keyof FlashAPI
+        >) {
+            try {
+                Object.defineProperty(objectWrapper, name, {
+                    configurable: true,
+                    get: () => {
+                        const value = player[name];
+                        return typeof value === "function"
+                            ? value.bind(this)
+                            : value;
+                    },
+                    set: (value: unknown) => {
+                        Reflect.set(player, name, value, this);
+                    },
+                });
+            } catch (error) {
+                console.warn(
+                    `Error exposing Flash API member ${String(name)} on legacy object wrapper`,
+                    error,
+                );
+            }
+        }
+    }
+
+    /**
+     * Find a native object wrapper whose legacy name identifies this player.
+     *
+     * @returns The matching object wrapper, if any.
+     */
+    private getLegacyObjectWrapper(): HTMLElement | undefined {
+        const name = this.getAttribute("name");
+        const objectWrapper = this.parentElement?.closest("object");
+        if (
+            name &&
+            objectWrapper &&
+            (objectWrapper.id === name ||
+                objectWrapper.getAttribute("name") === name)
+        ) {
+            return objectWrapper as HTMLElement;
+        }
+        return undefined;
     }
 
     static get observedAttributes(): string[] {

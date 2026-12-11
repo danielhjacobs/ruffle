@@ -15,3 +15,14 @@ export interface FlashAPI {
      */
     PercentLoaded(): number;
 }
+
+/**
+ * Runtime list of the members exposed by the Flash scripting API.
+ *
+ * Keep this in sync with {@link FlashAPI}. The `satisfies` check below
+ * makes adding a member to the interface require adding it to this list,
+ * allowing wrappers for native Flash elements to forward the whole API.
+ */
+export const FLASH_API_MEMBERS = {
+    PercentLoaded: true,
+} satisfies Record<keyof FlashAPI, true>;
