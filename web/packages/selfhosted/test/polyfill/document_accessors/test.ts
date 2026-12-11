@@ -45,10 +45,25 @@ describe("Document accessor", () => {
                         HTMLElement | HTMLCollectionOf<HTMLElement>
                     >
                 )[name];
-                const result = { embeds: 0, objects: 0, length: 0, type: "" };
+                const result = {
+                    embeds: 0,
+                    objects: 0,
+                    length: 0,
+                    type: "",
+                    isHtmlCollection: false,
+                    indexedIds: [] as string[],
+                };
 
                 if (!value) {
                     return result;
+                }
+
+                if (value instanceof HTMLCollection) {
+                    result.isHtmlCollection = true;
+                    result.indexedIds = [
+                        value[0]?.id ?? "",
+                        value[1]?.id ?? "",
+                    ];
                 }
 
                 if (value instanceof HTMLElement) {
@@ -119,6 +134,8 @@ describe("Document accessor", () => {
         expect(fl.length).to.equal(4);
         expect(fl.embeds).to.equal(3);
         expect(fl.objects).to.equal(1);
+        expect(fl.isHtmlCollection).to.equal(true);
+        expect(fl.indexedIds).to.deep.equal(["emb1", "emb2"]);
 
         //
         // Change emb1.name = "test"
@@ -148,6 +165,8 @@ describe("Document accessor", () => {
         expect(test2.length).to.equal(2);
         expect(test2.embeds).to.equal(2);
         expect(test2.objects).to.equal(0);
+        expect(test2.isHtmlCollection).to.equal(true);
+        expect(test2.indexedIds).to.deep.equal(["emb1", "emb2"]);
 
         expect(fl2.type).to.equal("HTMLCollectionLike");
         expect(fl2.length).to.equal(2);
