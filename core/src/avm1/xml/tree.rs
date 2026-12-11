@@ -495,8 +495,25 @@ impl<'gc> XmlNode<'gc> {
     /// Convert the given node to a string of UTF-8 encoded XML.
     pub fn into_string(self, activation: &mut Activation<'_, 'gc>) -> Result<WString, Error<'gc>> {
         let mut result = WString::new();
-        self.write_node_to_string(activation, &mut result)?;
+        let mut deferred_error = None;
+        self.write_node_to_string(activation, &mut result, &mut deferred_error, false)?;
         Ok(result)
+    }
+
+    /// Convert this node to a string while retaining attribute conversion errors.
+    ///
+    /// Flash's LocalConnection and NetConnection serializers stop invoking
+    /// subsequent attribute toString methods after one fails, finish serializing
+    /// the message using fallback strings, and then propagate the original error.
+    pub fn into_string_with_deferred_errors(
+        self,
+        activation: &mut Activation<'_, 'gc>,
+        deferred_error: &mut Option<Error<'gc>>,
+    ) -> WString {
+        let mut result = WString::new();
+        self.write_node_to_string(activation, &mut result, deferred_error, true)
+            .expect("XML serialization cannot fail when attribute errors are deferred");
+        result
     }
 
     /// Write the contents of this node, including its children, to the given string.
@@ -504,6 +521,8 @@ impl<'gc> XmlNode<'gc> {
         self,
         activation: &mut Activation<'_, 'gc>,
         result: &mut WString,
+        deferred_error: &mut Option<Error<'gc>>,
+        defer_errors: bool,
     ) -> Result<(), Error<'gc>> {
         // TODO: we convert some strings to utf8, replacing unpaired surrogates by the replacement char.
         // It is correct?
@@ -514,7 +533,32 @@ impl<'gc> XmlNode<'gc> {
                 result.push_str(&tag_name);
 
                 for (key, value) in self.attributes().own_properties() {
-                    let value = value.coerce_to_string(activation)?;
+                    let value = if defer_errors && deferred_error.is_some() {
+                        // Flash skips subsequent own toString methods after the first
+                        // conversion error, but the fallback depends on whether the
+                        // object has its own toString function.
+                        match value {
+                            Value::Object(object)
+                                if object.as_function().is_none()
+                                    && matches!(
+                                        object.get_data(istr!("toString"), activation),
+                                        Some(Value::Object(to_string)) if to_string.as_function().is_some()
+                                    ) =>
+                            {
+                                istr!("[type Object]")
+                            }
+                            _ => istr!("[object Object]"),
+                        }
+                    } else {
+                        match value.coerce_to_string(activation) {
+                            Ok(value) => value,
+                            Err(error) if defer_errors => {
+                                *deferred_error = Some(error);
+                                istr!("[type Object]")
+                            }
+                            Err(error) => return Err(error),
+                        }
+                    };
                     let value = escape_xml_value(value);
 
                     result.push_byte(b' ');
@@ -529,7 +573,12 @@ impl<'gc> XmlNode<'gc> {
                 } else {
                     result.push_byte(b'>');
                     for child in &*children {
-                        child.write_node_to_string(activation, result)?;
+                        child.write_node_to_string(
+                            activation,
+                            result,
+                            deferred_error,
+                            defer_errors,
+                        )?;
                     }
                     result.push_str(WStr::from_units(b"</"));
                     result.push_str(&tag_name);
@@ -537,7 +586,7 @@ impl<'gc> XmlNode<'gc> {
                 }
             } else {
                 for child in &*children {
-                    child.write_node_to_string(activation, result)?;
+                    child.write_node_to_string(activation, result, deferred_error, defer_errors)?;
                 }
             }
         } else {
