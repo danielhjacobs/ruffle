@@ -205,6 +205,72 @@ describe("Document accessor", () => {
         expect(fl4.objects).to.equal(1);
     });
 
+    it("Forwards Flash API and callbacks to object wrapper", async () => {
+        await openTest(browser, "polyfill/document_accessors");
+        await injectRuffleAndWait(browser);
+
+        const player = await browser.$("#cove-embed").getElement();
+        await playAndMonitor(browser, player, [
+            "ExternalInterface.available: true",
+        ]);
+
+        const result = await browser.execute(() => {
+            type LegacyObject = HTMLObjectElement & {
+                returnAValue: (value: number) => number;
+                PercentLoaded: () => number;
+            };
+            type RuffleEmbed = HTMLElement & {
+                PercentLoaded: () => number;
+            };
+
+            const wrapper = document.querySelector(
+                "#cove",
+            ) as LegacyObject | null;
+            const documentNamed = (
+                document as unknown as Record<string, unknown>
+            )["cove"];
+            const windowNamed = (
+                window as unknown as Record<string, unknown>
+            )["cove"];
+            const player = document.querySelector(
+                "#cove-embed",
+            ) as RuffleEmbed | null;
+
+            if (
+                !wrapper ||
+                !player ||
+                typeof wrapper.returnAValue !== "function" ||
+                typeof wrapper.PercentLoaded !== "function"
+            ) {
+                return {
+                    documentNamedIsWrapper: documentNamed === wrapper,
+                    windowNamedIsWrapper: windowNamed === wrapper,
+                    hasCallback: false,
+                    callbackResult: null,
+                    wrapperPercentLoaded: null,
+                    playerPercentLoaded: null,
+                };
+            }
+
+            return {
+                documentNamedIsWrapper: documentNamed === wrapper,
+                windowNamedIsWrapper: windowNamed === wrapper,
+                hasCallback: true,
+                callbackResult: wrapper.returnAValue(123.4),
+                wrapperPercentLoaded: wrapper.PercentLoaded(),
+                playerPercentLoaded: player.PercentLoaded(),
+            };
+        });
+
+        expect(result.documentNamedIsWrapper).to.equal(true);
+        expect(result.windowNamedIsWrapper).to.equal(true);
+        expect(result.hasCallback).to.equal(true);
+        expect(result.callbackResult).to.equal(123.4);
+        expect(result.wrapperPercentLoaded).to.equal(
+            result.playerPercentLoaded,
+        );
+    });
+
     it("Keeps named access live across lifecycle and native-property edge cases", async () => {
         await openTest(browser, "polyfill/document_accessors");
         await injectRuffleAndWait(browser);
