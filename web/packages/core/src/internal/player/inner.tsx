@@ -2654,6 +2654,8 @@ type DocumentNamedAccessGetter = () =>
 const documentNamedAccessElements = new Map<string, Set<HTMLElement>>();
 const documentNamedAccessNames = new WeakMap<HTMLElement, Set<string>>();
 const documentNamedAccessGetters = new Map<string, DocumentNamedAccessGetter>();
+const documentNamedAccessBlockedNames = new Set<string>();
+let documentNamedAccessMutationObserver: MutationObserver | null = null;
 
 /**
  * Find native elements which participate in Document named access for a name.
@@ -2668,11 +2670,17 @@ function getNativeDocumentNamedAccessElements(name: string): HTMLElement[] {
         document.querySelectorAll<HTMLElement>(
             "embed, form, iframe, img, object",
         ),
-    ).filter(
-        (element) =>
-            element.getAttribute("name") === name ||
-            (element.localName === "object" && element.id === name),
-    );
+    ).filter((element) => {
+        const elementName = element.getAttribute("name");
+        return (
+            elementName === name ||
+            (element.localName === "object" && element.id === name) ||
+            (element.localName === "img" &&
+                element.id === name &&
+                elementName !== null &&
+                elementName !== "")
+        );
+    });
 }
 
 /**
@@ -2687,7 +2695,7 @@ function getDocumentNamedAccessElements(name: string): HTMLElement[] {
     const elements = new Set(getNativeDocumentNamedAccessElements(name));
 
     for (const element of documentNamedAccessElements.get(name) ?? []) {
-        if (element.isConnected) {
+        if (element.getRootNode() === document) {
             elements.add(element);
         }
     }
@@ -2708,6 +2716,21 @@ function getDocumentNamedAccessElements(name: string): HTMLElement[] {
 }
 
 /**
+ * Parse a property name as an HTMLCollection index.
+ *
+ * @param property - The property name to parse.
+ * @returns The numeric index, or null if the property is not an index.
+ */
+function documentNamedAccessIndex(property: string): number | null {
+    if (!/^(0|[1-9][0-9]*)$/.test(property)) {
+        return null;
+    }
+
+    const index = Number(property);
+    return index < 0xffff_ffff ? index : null;
+}
+
+/**
  * Create a live HTMLCollection-compatible view over a resolver.
  *
  * @param resolveElements - Resolves the elements in the collection.
@@ -2720,53 +2743,112 @@ function makeDocumentNamedAccessCollection(
         HTMLCollection.prototype,
     ) as HTMLCollectionOf<HTMLElement>;
 
-    Object.defineProperties(base, {
-        length: {
-            get: () => resolveElements().length,
-            enumerable: true,
-            configurable: true,
-        },
-        item: {
-            value: (index: number): HTMLElement | null =>
-                resolveElements()[index] ?? null,
-            configurable: true,
-        },
-        namedItem: {
-            value: (name: string): HTMLElement | null =>
-                resolveElements().find(
-                    (element) =>
-                        element.id === name ||
-                        element.getAttribute("name") === name,
-                ) ?? null,
-            configurable: true,
-        },
-    });
-
-    Object.defineProperty(base, Symbol.iterator, {
-        value: function* (): Iterator<HTMLElement> {
-            yield* resolveElements();
-        },
-        configurable: true,
-    });
+    const item = (index: number): HTMLElement | null =>
+        resolveElements()[index] ?? null;
+    const namedItem = (name: string): HTMLElement | null => {
+        if (!name) {
+            return null;
+        }
+        return (
+            resolveElements().find(
+                (element) =>
+                    element.id === name ||
+                    element.getAttribute("name") === name,
+            ) ?? null
+        );
+    };
+    const iterator = function* (): Iterator<HTMLElement> {
+        yield* resolveElements();
+    };
 
     return new Proxy(base, {
         get(target, property, receiver) {
-            if (
-                typeof property === "string" &&
-                /^(0|[1-9][0-9]*)$/.test(property)
-            ) {
-                return resolveElements()[Number(property)];
+            if (property === "length") {
+                return resolveElements().length;
+            }
+            if (property === "item") {
+                return item;
+            }
+            if (property === "namedItem") {
+                return namedItem;
+            }
+            if (property === Symbol.iterator) {
+                return iterator;
+            }
+            if (typeof property === "string") {
+                const index = documentNamedAccessIndex(property);
+                if (index !== null) {
+                    return resolveElements()[index];
+                }
+                if (property && !Reflect.has(target, property)) {
+                    return namedItem(property) ?? undefined;
+                }
             }
             return Reflect.get(target, property, receiver);
         },
         has(target, property) {
-            if (
-                typeof property === "string" &&
-                /^(0|[1-9][0-9]*)$/.test(property)
-            ) {
-                return Number(property) < resolveElements().length;
+            if (typeof property === "string") {
+                const index = documentNamedAccessIndex(property);
+                if (index !== null) {
+                    return index < resolveElements().length;
+                }
+                if (property && !Reflect.has(target, property)) {
+                    return namedItem(property) !== null;
+                }
             }
             return Reflect.has(target, property);
+        },
+        ownKeys(target) {
+            const elements = resolveElements();
+            const keys = elements.map((_, index) => String(index));
+            const namedProperties = new Set<string>();
+
+            for (const element of elements) {
+                if (element.id) {
+                    namedProperties.add(element.id);
+                }
+                const name = element.getAttribute("name");
+                if (name) {
+                    namedProperties.add(name);
+                }
+            }
+
+            for (const name of namedProperties) {
+                if (
+                    documentNamedAccessIndex(name) === null &&
+                    !Reflect.has(target, name)
+                ) {
+                    keys.push(name);
+                }
+            }
+            return keys;
+        },
+        getOwnPropertyDescriptor(target, property) {
+            if (typeof property === "string") {
+                const index = documentNamedAccessIndex(property);
+                if (index !== null) {
+                    const element = resolveElements()[index];
+                    if (element) {
+                        return {
+                            value: element,
+                            writable: false,
+                            enumerable: true,
+                            configurable: true,
+                        };
+                    }
+                } else if (property && !Reflect.has(target, property)) {
+                    const element = namedItem(property);
+                    if (element) {
+                        return {
+                            value: element,
+                            writable: false,
+                            enumerable: false,
+                            configurable: true,
+                        };
+                    }
+                }
+            }
+            return Reflect.getOwnPropertyDescriptor(target, property);
         },
     }) as HTMLCollectionOf<HTMLElement>;
 }
@@ -2781,6 +2863,14 @@ function makeDocumentNamedAccessCollection(
 function isNativeDocumentNamedAccessProperty(name: string): boolean {
     const nativeElements = getNativeDocumentNamedAccessElements(name);
     const value = (document as unknown as Record<string, unknown>)[name];
+
+    if (
+        nativeElements.length === 1 &&
+        nativeElements[0]?.localName === "iframe" &&
+        value === (nativeElements[0] as HTMLIFrameElement).contentWindow
+    ) {
+        return true;
+    }
 
     if (value instanceof HTMLElement) {
         return nativeElements.includes(value);
@@ -2797,6 +2887,47 @@ function isNativeDocumentNamedAccessProperty(name: string): boolean {
     }
 
     return false;
+}
+
+/**
+ * Observe DOM changes while a native named property prevents installing a
+ * Ruffle accessor. Once the native name disappears, the accessor can be added.
+ */
+function observeBlockedDocumentNamedAccessors(): void {
+    if (documentNamedAccessMutationObserver) {
+        return;
+    }
+
+    documentNamedAccessMutationObserver = new MutationObserver(() => {
+        for (const name of documentNamedAccessBlockedNames) {
+            if (!documentNamedAccessElements.has(name)) {
+                documentNamedAccessBlockedNames.delete(name);
+                continue;
+            }
+            ensureDocumentNamedAccessor(name);
+        }
+
+        if (documentNamedAccessBlockedNames.size === 0) {
+            documentNamedAccessMutationObserver?.disconnect();
+            documentNamedAccessMutationObserver = null;
+        }
+    });
+    documentNamedAccessMutationObserver.observe(document, {
+        attributes: true,
+        attributeFilter: ["id", "name"],
+        childList: true,
+        subtree: true,
+    });
+}
+
+/**
+ * Stop observing DOM changes when no blocked document names remain.
+ */
+function stopObservingBlockedDocumentNamedAccessorsIfUnused(): void {
+    if (documentNamedAccessBlockedNames.size === 0) {
+        documentNamedAccessMutationObserver?.disconnect();
+        documentNamedAccessMutationObserver = null;
+    }
 }
 
 /**
@@ -2823,9 +2954,18 @@ function ensureDocumentNamedAccessor(name: string): void {
 
     const descriptor = Object.getOwnPropertyDescriptor(document, name);
     if (descriptor?.get === getter) {
+        documentNamedAccessBlockedNames.delete(name);
+        stopObservingBlockedDocumentNamedAccessorsIfUnused();
         return;
     }
-    if (descriptor && !isNativeDocumentNamedAccessProperty(name)) {
+    if (descriptor) {
+        if (isNativeDocumentNamedAccessProperty(name)) {
+            // Document's named getter has no setter. Web IDL therefore prevents
+            // redefining a name that is already exposed by a native element.
+            // Preserve native access until that element is removed or renamed.
+            documentNamedAccessBlockedNames.add(name);
+            observeBlockedDocumentNamedAccessors();
+        }
         return;
     }
 
@@ -2836,8 +2976,14 @@ function ensureDocumentNamedAccessor(name: string): void {
             enumerable: true,
         });
         documentNamedAccessGetters.set(name, getter);
+        documentNamedAccessBlockedNames.delete(name);
+        stopObservingBlockedDocumentNamedAccessorsIfUnused();
     } catch {
         // Some host-defined document properties cannot be shadowed.
+        if (isNativeDocumentNamedAccessProperty(name)) {
+            documentNamedAccessBlockedNames.add(name);
+            observeBlockedDocumentNamedAccessors();
+        }
     }
 }
 
@@ -2863,6 +3009,8 @@ function removeDocumentNamedAccessorElement(
     }
 
     documentNamedAccessElements.delete(name);
+    documentNamedAccessBlockedNames.delete(name);
+    stopObservingBlockedDocumentNamedAccessorsIfUnused();
     const getter = documentNamedAccessGetters.get(name);
     if (
         getter &&
@@ -2882,7 +3030,7 @@ function removeDocumentNamedAccessorElement(
  */
 export function updateDocumentNamedAccessors(element: HTMLElement): void {
     const nextNames = new Set<string>();
-    if (element.isConnected) {
+    if (element.getRootNode() === document) {
         const name = element.getAttribute("name");
         if (name) {
             nextNames.add(name);
