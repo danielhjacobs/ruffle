@@ -34,18 +34,6 @@ jobs:
       - name: Compile the SWF from ActionScript and SWFASM
         run: cargo testutils compile avm1/unload_movie_clip_event_cached_references
 
-      - name: Execute the test in headless Ruffle
-        continue-on-error: true
-        env:
-          RUFFLE_TEST_OPTS: "--compile-mode=use-precompiled"
-        run: |
-          mkdir -p target/avm1-unload-clip-event
-          set -o pipefail
-          cargo test --locked --profile ci --package tests --test tests \
-            --features ${FEATURES} \
-            -- avm1/unload_movie_clip_event_cached_references --nocapture \
-            2>&1 | tee target/avm1-unload-clip-event/ruffle-run.log
-
       - name: Install Adobe Flash Player runtime dependencies
         run: |
           sudo apt-get update
