@@ -181,6 +181,12 @@ pub struct MovieClipData<'gc> {
     object1: Lock<Option<Avm1Object<'gc>>>,
     object2: Lock<Option<Avm2StageObject<'gc>>>,
 
+    /// An unloadMovie operation is waiting for its handlers and cleanup.
+    avm1_unload_pending: Cell<bool>,
+
+    /// This clip's timeline is the empty movie installed by AVM1 unloadMovie.
+    avm1_unloaded: Cell<bool>,
+
     drop_target: Lock<Option<DisplayObject<'gc>>>,
 
     /// A DisplayObject (doesn't need to be visible) to use for hit tests instead of this clip.
@@ -252,6 +258,8 @@ impl<'gc> MovieClipData<'gc> {
             audio_stream: Cell::new(None),
             object1: Lock::new(None),
             object2: Lock::new(None),
+            avm1_unload_pending: Cell::new(false),
+            avm1_unloaded: Cell::new(false),
             clip_event_handlers: OnceCell::new(),
             clip_event_flags: Cell::new(ClipEventFlag::empty()),
             flags: Cell::new(MovieClipFlags::empty()),
@@ -378,13 +386,36 @@ impl<'gc> MovieClip<'gc> {
         is_root: bool,
         loader_info: Option<LoaderInfoObject<'gc>>,
     ) {
-        let write = Gc::write(context.gc(), self.0);
-
         let movie = movie.unwrap_or_else(|| {
-            let movie_data = SwfMovieData::empty(write.movie().version(), None);
+            let movie_data = SwfMovieData::empty(self.movie().version(), None);
             SwfMovie::new(context.gc(), movie_data)
         });
+        let shared = MovieClipShared::for_full_movie(movie, loader_info, None);
+        self.replace_with_shared(context, movie, is_root, shared);
+    }
 
+    /// Replace the current timeline with an empty one owned by the given movie.
+    ///
+    /// The movie's symbol library remains available, but the clip has no timeline tags.
+    pub fn replace_with_empty_movie(
+        self,
+        context: &mut UpdateContext<'gc>,
+        movie: SwfMovie<'gc>,
+        is_root: bool,
+    ) {
+        let shared = MovieClipShared::empty(movie);
+        self.replace_with_shared(context, movie, is_root, shared);
+    }
+
+    fn replace_with_shared(
+        self,
+        context: &mut UpdateContext<'gc>,
+        movie: SwfMovie<'gc>,
+        is_root: bool,
+        shared: MovieClipShared<'gc>,
+    ) {
+        self.0.avm1_unloaded.set(false);
+        let write = Gc::write(context.gc(), self.0);
         assert!(
             write.shared.get().loader_info.is_none(),
             "Called replace_movie on a clip with LoaderInfo set"
@@ -392,13 +423,8 @@ impl<'gc> MovieClip<'gc> {
 
         write.base.base.reset_for_movie_load();
         write.base.base.set_is_root(is_root);
-
         unlock!(write, MovieClipData, cell).borrow_mut().container = ChildContainer::new(&movie);
-
-        unlock!(write, MovieClipData, shared).set(Gc::new(
-            context.gc(),
-            MovieClipShared::for_full_movie(movie, loader_info, None),
-        ));
+        unlock!(write, MovieClipData, shared).set(Gc::new(context.gc(), shared));
         write.tag_stream_pos.set(0);
         write.flags.set(MovieClipFlags::PLAYING);
         write.current_frame.set(0);
@@ -1592,6 +1618,11 @@ impl<'gc> MovieClip<'gc> {
 
                     // Run first frame.
                     child.post_instantiation(context, None, Instantiator::Movie, false);
+                    if !movie.is_action_script_3()
+                        && let Some(clip) = child.as_movie_clip()
+                    {
+                        clip.call_on_construct_handler(context);
+                    }
                     child.enter_frame(context);
                     // In AVM1, children are added in `run_frame` so this is necessary.
                     // In AVM2 we add them in `construct_frame` so calling this causes
@@ -2388,6 +2419,29 @@ impl<'gc> MovieClip<'gc> {
         unqueued
     }
 
+    /// Return the movie whose symbol library should be used for AVM1 lookups.
+    ///
+    /// An unloaded child keeps an empty timeline movie for its observable state,
+    /// so its library comes from its parent. Dynamically created empty descendants
+    /// share that stub and inherit the same library context.
+    pub fn avm1_library_movie(self) -> SwfMovie<'gc> {
+        let movie = self.movie();
+        let mut ancestor = self.parent().and_then(|parent| parent.as_movie_clip());
+
+        if self.0.avm1_unloaded.get() {
+            return ancestor.map_or(movie, |parent| parent.avm1_library_movie());
+        }
+
+        while let Some(parent) = ancestor {
+            if parent.0.avm1_unloaded.get() && SwfMovie::ptr_eq(&movie, &parent.movie()) {
+                return parent.avm1_library_movie();
+            }
+            ancestor = parent.parent().and_then(|parent| parent.as_movie_clip());
+        }
+
+        movie
+    }
+
     /// This unloads the MovieClip.
     ///
     /// This means that one frame after this method has been called, avm1_unload and
@@ -2398,6 +2452,10 @@ impl<'gc> MovieClip<'gc> {
     // after one frame if the target is a MovieClip? Test the behaviour and adapt the code
     // if necessary.
     pub fn avm1_unload_movie(self, context: &mut UpdateContext<'gc>) {
+        if self.0.avm1_unload_pending.replace(true) {
+            return;
+        }
+
         // TODO: In Flash player, the MovieClip properties change to the unloaded state
         // one frame after the unloadMovie command has been read, even if the MovieClip
         // is not a root MovieClip (see the movieclip_library_state_values test).
@@ -2437,19 +2495,94 @@ impl<'gc> MovieClip<'gc> {
     /// This happens if a MovieClip has been unloaded. The state is then changed one
     /// frame after the command to unload the MovieClip has been read.
     fn transform_to_unloaded_state(self, context: &mut UpdateContext<'gc>) {
-        let movie = if let Some(DisplayObject::MovieClip(parent_mc)) = self.parent() {
-            let parent_movie = parent_mc.movie();
-            let parent_version = parent_movie.version();
-            let parent_url = parent_movie.url();
-            let mut unloaded_movie = SwfMovieData::empty(parent_version, None);
-            unloaded_movie.set_url(parent_url.to_string());
-
-            Some(SwfMovie::new(context.gc(), unloaded_movie))
+        // Child clips get an empty movie stub so their unloaded-state properties
+        // remain distinct from their parent's timeline. Library lookups fall back
+        // through the parent chain instead of retaining a second SwfMovie.
+        if let Some(parent) = self.parent().and_then(|parent| parent.as_movie_clip()) {
+            let parent_movie = parent.movie();
+            let mut unloaded_movie = SwfMovieData::empty(parent_movie.version(), None);
+            unloaded_movie.set_url(parent_movie.url().to_string());
+            let unloaded_movie = SwfMovie::new(context.gc(), unloaded_movie);
+            self.replace_with_movie(context, Some(unloaded_movie), self.is_root(), None);
         } else {
-            None
-        };
+            // A root clip keeps its own movie as the source of library symbols.
+            self.replace_with_empty_movie(context, self.movie(), self.is_root());
+        }
+        self.0.avm1_unloaded.set(true);
+        self.post_instantiation(context, None, Instantiator::Movie, false);
 
-        self.replace_with_movie(context, movie, self.is_root(), None);
+        // Construct fresh AVM1 state before dispatching the queued unload handlers.
+        context.action_queue.queue_action(
+            self.into(),
+            ActionType::ConstructAvm1UnloadedMovieClip {
+                movie: self.movie(),
+            },
+            true,
+        );
+    }
+
+    pub(crate) fn construct_avm1_unloaded_movie(
+        self,
+        context: &mut UpdateContext<'gc>,
+        movie: SwfMovie<'gc>,
+    ) {
+        if !SwfMovie::ptr_eq(&self.movie(), &movie) {
+            self.0.avm1_unload_pending.set(false);
+            return;
+        }
+
+        let mut activation = Avm1Activation::from_nothing(
+            context,
+            Avm1ActivationIdentifier::root("[onConstruct]"),
+            self.as_displayobject(),
+        );
+        let prototype = activation
+            .resolve_class([istr!("MovieClip")])
+            .and_then(|class| class.prototype(&activation));
+        let object = Avm1Object::new_with_native(
+            activation.strings(),
+            prototype,
+            Avm1NativeObject::MovieClip(self),
+        );
+
+        // Keep the old object installed until its unload handlers have run.
+        // References created by onConstruct can already access the fresh object.
+        if let Err(error) = object.call_method(
+            istr!("onConstruct"),
+            &[],
+            &mut activation,
+            Avm1ExecutionReason::Special,
+        ) {
+            Avm1::handle_error(&mut activation, error);
+        }
+
+        activation.context.action_queue.queue_action(
+            self.into(),
+            ActionType::FinishAvm1Unload { movie, object },
+            true,
+        );
+    }
+
+    pub(crate) fn finish_avm1_unload(
+        self,
+        context: &mut UpdateContext<'gc>,
+        movie: SwfMovie<'gc>,
+        object: Avm1Object<'gc>,
+    ) {
+        self.0.avm1_unload_pending.set(false);
+
+        // Skip publication if another movie has already replaced the unloaded movie.
+        if !SwfMovie::ptr_eq(&self.movie(), &movie) {
+            object.invalidate_movie_clip_reference_target(context.gc());
+            return;
+        }
+
+        // The old state remains usable during onConstruct and onUnload, but
+        // cached references must stop using it once the new state is published.
+        if let Some(old_object) = self.0.object1.get() {
+            old_object.invalidate_movie_clip_reference_target(context.gc());
+        }
+        unlock!(Gc::write(context.gc(), self.0), MovieClipData, object1).set(Some(object));
     }
 
     pub fn attach_audio(self, context: &mut UpdateContext<'gc>, netstream: Option<NetStream<'gc>>) {
