@@ -87,7 +87,7 @@ jobs:
 
           cargo testutils execute \
             avm1/unload_movie_clip_event_cached_references \
-            --compile --save-output --max-duration 15 --max-idle 2 \
+            --compile --save-output --max-duration 30 --max-idle 10 \
             2>&1 | tee target/avm1-unload-clip-event/flash-player-execute.log
 
           cp tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/output.txt \

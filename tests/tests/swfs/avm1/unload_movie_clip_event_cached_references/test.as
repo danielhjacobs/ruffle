@@ -1,4 +1,5 @@
 stop();
+trace("UNLOAD_REFERENCE_TEST_STARTED");
 
 var host = this;
 
