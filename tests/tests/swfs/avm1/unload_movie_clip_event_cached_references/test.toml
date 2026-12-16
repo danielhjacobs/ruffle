@@ -1,5 +1,8 @@
 num_ticks = 8
 
+[player_options]
+version = 32
+
 [[compilers]]
 type = "Swfasm"
 target = "test.swf"

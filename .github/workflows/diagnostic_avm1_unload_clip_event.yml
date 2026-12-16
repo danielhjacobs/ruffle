@@ -44,16 +44,82 @@ jobs:
           cargo test --locked --profile ci --package tests --test tests \
             --features ${FEATURES} \
             -- avm1/unload_movie_clip_event_cached_references --nocapture \
-            2>&1 | tee target/avm1-unload-clip-event/run.log
+            2>&1 | tee target/avm1-unload-clip-event/ruffle-run.log
 
-      - name: Upload compiled SWF and execution log
+      - name: Install Adobe Flash Player runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            xvfb xfonts-base \
+            libgtk2.0-0t64 libnss3 libnspr4 libxt6 libcurl4t64 libasound2t64 \
+            libgl1 libx11-6 libxext6 libxcursor1 libxrender1 libxrandr2 \
+            libxi6 libxcomposite1 libxdamage1 libxfixes3 libxinerama1
+
+      - name: Download Adobe Flash Player 32 Linux Content Debugger
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/flash_player_sa_linux_debug.x86_64.tar.gz"
+          install_dir="$RUNNER_TEMP/flash-player-debugger"
+          mkdir -p "$install_dir"
+
+          curl --fail --location --retry 3 --retry-all-errors \
+            "https://fpdownload.macromedia.com/pub/flashplayer/updaters/32/flash_player_sa_linux_debug.x86_64.tar.gz" \
+            --output "$archive"
+          tar -xzf "$archive" -C "$install_dir"
+
+          player="$(find "$install_dir" -type f -name flashplayerdebugger -print -quit)"
+          test -n "$player"
+          chmod +x "$player"
+
+          echo "Adobe Flash Player Debugger:"
+          file "$player"
+          sha256sum "$archive"
+          ldd "$player" | tee target/avm1-unload-clip-event/flash-player-dependencies.log
+          if grep -q "not found" target/avm1-unload-clip-event/flash-player-dependencies.log; then
+            echo "Flash Player has unresolved shared-library dependencies." >&2
+            exit 1
+          fi
+
+          echo "FLASH_PLAYER_DEBUGGER=$player" >> "$GITHUB_ENV"
+
+      - name: Execute the test in Adobe Flash Player Debugger
+        run: |
+          set -euo pipefail
+          mkdir -p target/avm1-unload-clip-event
+
+          # cargo testutils reads this path from FLASH_PLAYERS_TEST_CONFIG,
+          # which .cargo/config.toml points at .flash_players.toml.
+          cat > .flash_players.toml <<EOF
+          [[players]]
+          version = 32
+          path = "$FLASH_PLAYER_DEBUGGER"
+          xvfb = true
+          EOF
+          trap 'rm -f .flash_players.toml' EXIT
+
+          cargo testutils execute \
+            avm1/unload_movie_clip_event_cached_references \
+            --compile --save-output --max-duration 15 --max-idle 2 \
+            2>&1 | tee target/avm1-unload-clip-event/flash-player-execute.log
+
+          cp tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/output.txt \
+            target/avm1-unload-clip-event/flash-player-output.txt
+          echo "=== Captured Adobe Flash Player output.txt ==="
+          cat target/avm1-unload-clip-event/flash-player-output.txt
+
+          grep -q "UNLOAD_CLIP_EVENT_REFERENCE_COMPLETE" \
+            target/avm1-unload-clip-event/flash-player-output.txt
+
+      - name: Upload compiled SWF and execution logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: avm1-unload-clip-event-diagnostic
+          name: avm1-unload-clip-event-flash-reference
           path: |
-            target/avm1-unload-clip-event/run.log
+            target/avm1-unload-clip-event/**
+            tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/output.txt
             tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.swf
             tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.as
             tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/clip_event_unload.as
             tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.swfasm
+            tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.toml
