@@ -26,6 +26,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+          sudo apt-get install -y xvfb libgtk2.0-0t64 libnss3 libnspr4 libasound2t64 libxss1
 
       - name: Cache Cargo output
         uses: Swatinem/rust-cache@v2
@@ -34,6 +35,35 @@ jobs:
 
       - name: Compile the SWF from ActionScript and SWFASM
         run: cargo testutils compile avm1/unload_movie_clip_event_cached_references
+
+      - name: Install Flash Player 32 debugger
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 --retry-all-errors \
+            https://fpdownload.macromedia.com/pub/flashplayer/updaters/32/flash_player_sa_linux_debug.x86_64.tar.gz \
+            --output /tmp/flash-player-debugger.tar.gz
+          mkdir -p /tmp/flash-player-debugger
+          tar -xzf /tmp/flash-player-debugger.tar.gz -C /tmp/flash-player-debugger
+          FLASH_PLAYER="$(find /tmp/flash-player-debugger -type f -name flashplayerdebugger -print -quit)"
+          test -n "$FLASH_PLAYER"
+          chmod +x "$FLASH_PLAYER"
+          ldd "$FLASH_PLAYER" | tee /tmp/flash-player-ldd.txt
+          if grep -q "not found" /tmp/flash-player-ldd.txt; then
+            echo "Flash Player has unresolved shared-library dependencies" >&2
+            exit 1
+          fi
+          cat > .flash_players.toml <<EOF
+          [[players]]
+          version = 32
+          path = "$FLASH_PLAYER"
+          EOF
+
+      - name: Execute the regression test in Flash Player
+        run: |
+          mkdir -p target/pr-25656-unload-clip-event
+          set -o pipefail
+          cargo testutils execute --save-output avm1/unload_movie_clip_event_cached_references \
+            2>&1 | tee target/pr-25656-unload-clip-event/flash-run.log
 
       - name: Execute the regression test in Ruffle
         run: |
@@ -44,13 +74,15 @@ jobs:
             -- avm1/unload_movie_clip_event_cached_references --nocapture \
             2>&1 | tee target/pr-25656-unload-clip-event/ruffle-run.log
 
-      - name: Upload test SWF and Ruffle output
+      - name: Upload test SWF and player output
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pr-25656-unload-clip-event-ruffle-result
+          name: pr-25656-unload-clip-event-result
           path: |
+            target/pr-25656-unload-clip-event/flash-run.log
             target/pr-25656-unload-clip-event/ruffle-run.log
+            /tmp/flash-player-ldd.txt
             tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/output.txt
             tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.swf
             tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.as
