@@ -1,8 +1,9 @@
 UNLOAD_REFERENCE_TEST_STARTED
 unloading targets
 clipEvent onUnload self marker=cached target value
-Warning: 'this' has no property 'savedGrandchild'
-clipEvent onUnload nested exists=false
+clipEvent onUnload child exists=true
+clipEvent onUnload child has savedGrandchild=false
 method onUnload self marker=cached target value
-method onUnload nested exists=false
+method onUnload child exists=true
+method onUnload child has savedGrandchild=false
 UNLOAD_CLIP_EVENT_REFERENCE_COMPLETE

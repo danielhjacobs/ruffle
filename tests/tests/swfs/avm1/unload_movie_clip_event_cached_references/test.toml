@@ -1,5 +1,4 @@
 num_ticks = 8
-known_failure = { ruffle_check = true }
 
 [player_options]
 version = 32

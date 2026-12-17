@@ -1,7 +1,0 @@
-UNLOAD_REFERENCE_TEST_STARTED
-unloading targets
-clipEvent onUnload self marker=cached target value
-clipEvent onUnload nested exists=false
-method onUnload self marker=cached target value
-method onUnload nested exists=false
-UNLOAD_CLIP_EVENT_REFERENCE_COMPLETE
