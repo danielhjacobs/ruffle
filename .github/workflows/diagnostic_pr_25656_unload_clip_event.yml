@@ -62,8 +62,10 @@ jobs:
         run: |
           mkdir -p target/pr-25656-unload-clip-event
           set -o pipefail
-          cargo testutils execute --save-output avm1/unload_movie_clip_event_cached_references \
+          cargo testutils execute --save-output --max-duration 10 --max-idle 3 avm1/unload_movie_clip_event_cached_references \
             2>&1 | tee target/pr-25656-unload-clip-event/flash-run.log
+          grep -Fq UNLOAD_REFERENCE_TEST_STARTED tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/output.txt
+          cat tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/output.txt
 
       - name: Execute the regression test in Ruffle
         run: |
