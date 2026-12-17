@@ -7,9 +7,10 @@ function makeTarget(target) {
 
     target.marker = "cached target value";
     target.savedTarget = target;
+    target.savedChild = child;
+    target.savedGrandchild = grandchild;
     grandchild.marker = "cached nested value";
     child.savedGrandchild = grandchild;
-    target.savedChild = child;
 }
 
 var clipEventTarget = this.clipEventTarget;
@@ -21,8 +22,10 @@ makeTarget(methodTarget);
 methodTarget.onUnload = function() {
     trace("method onUnload self marker="
         + this.savedTarget.marker);
-    trace("method onUnload nested exists="
+    trace("method onUnload child exists="
         + (this.savedChild != undefined));
+    trace("method onUnload grandchild exists="
+        + (this.savedGrandchild != undefined));
 };
 
 var frame = 0;
