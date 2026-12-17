@@ -22,7 +22,7 @@ methodTarget.onUnload = function() {
     trace("method onUnload self marker="
         + this.savedTarget.marker);
     trace("method onUnload nested exists="
-        + (this.savedChild.savedGrandchild != undefined));
+        + (this.savedChild != undefined));
 };
 
 var frame = 0;
