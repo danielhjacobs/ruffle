@@ -76,6 +76,40 @@ jobs:
             -- avm1/unload_movie_clip_event_cached_references --nocapture \
             2>&1 | tee target/pr-25656-unload-clip-event/ruffle-run.log
 
+      - name: Compile and execute the exact PR-head fixture
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/tests/avm1-unload-movie-library:refs/remotes/origin/pr-25656-head
+          git worktree add --detach /tmp/pr-25656-source refs/remotes/origin/pr-25656-head
+          mkdir -p "$GITHUB_WORKSPACE/target/pr-25656-unload-clip-event/pr-head"
+          cp "$GITHUB_WORKSPACE/.flash_players.toml" /tmp/pr-25656-source/.flash_players.toml
+          cd /tmp/pr-25656-source
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target"
+          cargo testutils compile avm1/unload_movie_clip_event_cached_references
+          cargo testutils execute --save-output --max-duration 10 --max-idle 3 avm1/unload_movie_clip_event_cached_references \
+            2>&1 | tee "$GITHUB_WORKSPACE/target/pr-25656-unload-clip-event/pr-head/flash-run.log"
+          grep -Fq UNLOAD_REFERENCE_TEST_STARTED tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/output.txt
+          if cargo test --locked --profile ci --package tests --test tests \
+            --features "$FEATURES" \
+            -- avm1/unload_movie_clip_event_cached_references --nocapture \
+            2>&1 | tee "$GITHUB_WORKSPACE/target/pr-25656-unload-clip-event/pr-head/ruffle-run.log"; then
+            ruffle_status=0
+          else
+            ruffle_status=$?
+          fi
+          cp tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.swf \
+            "$GITHUB_WORKSPACE/target/pr-25656-unload-clip-event/pr-head/test.swf"
+          cp tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/output.txt \
+            "$GITHUB_WORKSPACE/target/pr-25656-unload-clip-event/pr-head/output.txt"
+          cp tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.toml \
+            tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.as \
+            tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.swfasm \
+            tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/clip_event_unload.as \
+            "$GITHUB_WORKSPACE/target/pr-25656-unload-clip-event/pr-head/"
+          cd "$GITHUB_WORKSPACE"
+          git worktree remove --force /tmp/pr-25656-source
+          exit "$ruffle_status"
+
       - name: Upload test SWF and player output
         if: always()
         uses: actions/upload-artifact@v7
@@ -84,6 +118,7 @@ jobs:
           path: |
             target/pr-25656-unload-clip-event/flash-run.log
             target/pr-25656-unload-clip-event/ruffle-run.log
+            target/pr-25656-unload-clip-event/pr-head/
             /tmp/flash-player-ldd.txt
             tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/output.txt
             tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.swf
