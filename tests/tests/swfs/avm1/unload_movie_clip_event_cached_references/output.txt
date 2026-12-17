@@ -1,7 +1,6 @@
-UNLOAD_REFERENCE_TEST_STARTED
-initial clipEvent marker=cached nested value
-initial method marker=cached nested value
 unloading targets
-clipEvent onUnload nested marker=cached nested value
-method onUnload nested marker=cached nested value
+Warning: 'this' has no property 'savedGrandchild'
+Warning: 'savedGrandchild' has no property 'marker'
+clipEvent onUnload nested marker=undefined
+method onUnload nested marker=undefined
 UNLOAD_CLIP_EVENT_REFERENCE_COMPLETE

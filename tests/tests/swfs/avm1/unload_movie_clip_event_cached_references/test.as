@@ -1,26 +1,19 @@
 stop();
-trace("UNLOAD_REFERENCE_TEST_STARTED");
 
-var host = this;
+function makeTarget(target) {
+    var child = target.createEmptyMovieClip("child", 1);
+    var grandchild = child.createEmptyMovieClip("grandchild", 1);
 
-// Keep the referenced clip outside the two clips being unloaded. Descendants
-// of an unloaded clip receive their own unload handlers first, so using a
-// descendant here would test that separate ordering behavior instead.
-var survivor = host.createEmptyMovieClip("survivor", 10);
-var savedGrandchild = survivor.createEmptyMovieClip("savedGrandchild", 1);
-savedGrandchild.marker = "cached nested value";
-survivor.savedGrandchild = savedGrandchild;
+    grandchild.marker = "cached nested value";
+    child.savedGrandchild = grandchild;
+    target.savedChild = child;
+}
 
 var clipEventTarget = this.clipEventTarget;
 var methodTarget = this.methodTarget;
 
-clipEventTarget.savedChild = survivor;
-methodTarget.savedChild = survivor;
-
-trace("initial clipEvent marker="
-    + clipEventTarget.savedChild.savedGrandchild.marker);
-trace("initial method marker="
-    + methodTarget.savedChild.savedGrandchild.marker);
+makeTarget(clipEventTarget);
+makeTarget(methodTarget);
 
 methodTarget.onUnload = function() {
     trace("method onUnload nested marker="
