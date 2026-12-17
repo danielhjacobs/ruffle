@@ -52,6 +52,7 @@ jobs:
           path: |
             target/pr-25656-unload-clip-event/ruffle-run.log
             tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/output.txt
+            tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/output.ruffle.txt
             tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.swf
             tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.as
             tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/clip_event_unload.as
