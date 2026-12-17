@@ -1,0 +1,59 @@
+name: PR 25656 AVM1 unload clip-event regression
+
+on:
+  push:
+    branches:
+      - diagnostic/pr-25656-unload-clip-event
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    env:
+      FEATURES: lzma,jpegxr,imgtests,freetype
+      XDG_RUNTIME_DIR: ""
+      CARGO_INCREMENTAL: "1"
+      RUFFLE_TEST_OPTS: "--compile-mode=use-precompiled"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+
+      - name: Cache Cargo output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "pr-25656-unload-clip-event"
+
+      - name: Compile the SWF from ActionScript and SWFASM
+        run: cargo testutils compile avm1/unload_movie_clip_event_cached_references
+
+      - name: Execute the regression test in Ruffle
+        run: |
+          mkdir -p target/pr-25656-unload-clip-event
+          set -o pipefail
+          cargo test --locked --profile ci --package tests --test tests \
+            --features ${FEATURES} \
+            -- avm1/unload_movie_clip_event_cached_references --nocapture \
+            2>&1 | tee target/pr-25656-unload-clip-event/ruffle-run.log
+
+      - name: Upload test SWF and Ruffle output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-25656-unload-clip-event-ruffle-result
+          path: |
+            target/pr-25656-unload-clip-event/ruffle-run.log
+            tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/output.txt
+            tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.swf
+            tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.as
+            tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/clip_event_unload.as
+            tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.swfasm
+            tests/tests/swfs/avm1/unload_movie_clip_event_cached_references/test.toml
