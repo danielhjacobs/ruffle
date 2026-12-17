@@ -20,12 +20,19 @@ makeTarget(methodTarget);
 
 methodTarget.onUnload = function() {
     var savedChild = this.savedChild;
+    var hasSavedGrandchild = false;
+    for (var propertyName in savedChild) {
+        if (propertyName == "savedGrandchild") {
+            hasSavedGrandchild = true;
+        }
+    }
+
     trace("method onUnload self marker="
         + this.savedTarget.marker);
     trace("method onUnload child exists="
         + (savedChild != undefined));
     trace("method onUnload child has savedGrandchild="
-        + savedChild.hasOwnProperty("savedGrandchild"));
+        + hasSavedGrandchild);
 };
 
 var frame = 0;
