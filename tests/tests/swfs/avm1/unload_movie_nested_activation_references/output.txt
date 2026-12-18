@@ -1,0 +1,5 @@
+before unload savedMarker=old
+handler direct savedMarker=old
+nested function savedMarker=old
+catch activation savedMarker=old
+UNLOAD_NESTED_ACTIVATION_COMPLETE
