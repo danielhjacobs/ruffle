@@ -223,6 +223,9 @@ impl<'gc> HasStringContext<'gc> for Activation<'_, 'gc> {
 }
 
 impl<'a, 'gc> Activation<'a, 'gc> {
+    pub(crate) fn is_unload_target(&self, display_object: DisplayObject<'gc>) -> bool {
+        self.context.avm1.is_unload_target(display_object)
+    }
     /// Convenience method to retrieve the current GC context. Note that explicitly writing
     /// `self.context.gc_context` can be sometimes necessary to satisfy the borrow checker.
     #[inline(always)]
@@ -3164,7 +3167,7 @@ impl<'a, 'gc> Activation<'a, 'gc> {
     /// If the clip executing a script is removed during execution, return from this activation.
     /// Should be called after any action that could potentially destroy a clip (gotos, etc.)
     fn continue_if_base_clip_exists(&self) -> Result<FrameControl<'gc>, Error<'gc>> {
-        if self.base_clip.avm1_removed() {
+        if self.base_clip.avm1_removed() && !self.is_unload_target(self.base_clip) {
             Ok(FrameControl::Return(ReturnType::Explicit(Value::Undefined)))
         } else {
             Ok(FrameControl::Continue)

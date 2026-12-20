@@ -2197,7 +2197,13 @@ impl Player {
                 // DoAction/clip event code.
                 ActionType::Normal { bytecode, name }
                 | ActionType::Initialize { bytecode, name } => {
-                    Avm1::run_stack_frame_for_action(action.clip, name, bytecode, context);
+                    Avm1::run_stack_frame_for_action(
+                        action.clip,
+                        name,
+                        bytecode,
+                        action.is_unload,
+                        context,
+                    );
                 }
                 // Change the prototype of a MovieClip and run constructor events.
                 ActionType::Construct {
@@ -2209,6 +2215,12 @@ impl Player {
                         ActivationIdentifier::root("[Construct]"),
                         action.clip,
                     );
+                    let previous_unload_target = action.is_unload.then(|| {
+                        activation
+                            .context
+                            .avm1
+                            .replace_unload_target(Some(action.clip))
+                    });
                     // TODO(moulins): should this use `Object::prototype`?
                     if let Ok(prototype) = constructor.get(istr!("prototype"), &mut activation)
                         && let Some(object) = action.clip.object1()
@@ -2229,6 +2241,12 @@ impl Player {
 
                         let _ = constructor.construct_on_existing(&mut activation, object, &[]);
                     }
+                    if let Some(previous_unload_target) = previous_unload_target {
+                        activation
+                            .context
+                            .avm1
+                            .replace_unload_target(previous_unload_target);
+                    }
                 }
                 // Run constructor events without changing the prototype.
                 ActionType::Construct {
@@ -2240,13 +2258,21 @@ impl Player {
                             action.clip,
                             "[Construct]",
                             event,
+                            action.is_unload,
                             context,
                         );
                     }
                 }
                 // Event handler method call (e.g. onEnterFrame).
                 ActionType::Method { object, name, args } => {
-                    Avm1::run_stack_frame_for_method(action.clip, object, name, &args, context);
+                    Avm1::run_stack_frame_for_method(
+                        action.clip,
+                        object,
+                        name,
+                        &args,
+                        action.is_unload,
+                        context,
+                    );
                 }
 
                 // Reconstruct and publish fresh AVM1 state during unloadMovie.
@@ -2259,6 +2285,12 @@ impl Player {
                 ActionType::FinishAvm1Unload { movie, object } => {
                     if let Some(clip) = action.clip.as_movie_clip() {
                         clip.finish_avm1_unload(context, movie, object);
+                    }
+                }
+
+                ActionType::PerformAvm1UnloadMovie => {
+                    if let Some(clip) = action.clip.as_movie_clip() {
+                        clip.perform_avm1_unload_movie(context);
                     }
                 }
 
