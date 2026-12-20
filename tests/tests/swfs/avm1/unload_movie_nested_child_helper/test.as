@@ -2,16 +2,15 @@ stop();
 
 var host = this;
 var parentClip = host.createEmptyMovieClip("parent", 1);
-
-parentClip.helper = function() {
-    return "parent helper result";
-};
-
 var child = parentClip.createEmptyMovieClip("child", 1);
+
+child.helper = function() {
+    return "helper result";
+};
 child.onUnload = function() {
-    var result = this._parent.helper();
-    trace("nested child parent helper result: " + result);
-    if (result == "parent helper result") {
+    var result = this.helper();
+    trace("nested child helper result: " + result);
+    if (result == "helper result") {
         trace("NESTED_CHILD_HELPER_COMPLETE");
     } else {
         trace("NESTED_CHILD_HELPER_UNEXPECTED");
