@@ -2495,7 +2495,9 @@ impl<'gc> MovieClip<'gc> {
         // Flash runs unloadMovie after the other actions already queued for this
         // frame. Besides preserving callback order, this means clips attached
         // synchronously after unloadMovie are included in the unload.
-        context.action_queue.queue_action(self.into(), ActionType::PerformAvm1UnloadMovie, true);
+        context
+            .action_queue
+            .queue_action(self.into(), ActionType::PerformAvm1UnloadMovie, true);
     }
 
     pub(crate) fn perform_avm1_unload_movie(self, context: &mut UpdateContext<'gc>) {
