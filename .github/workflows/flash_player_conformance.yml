@@ -113,14 +113,38 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \
-            2>&1 | tee "$RESULT_DIR/flash-run.log"
+          flash_succeeded=false
+          for attempt in 1 2 3; do
+            rm -f "$TEST_DIR/output.txt"
+            echo "Flash Player attempt $attempt" | tee -a "$RESULT_DIR/flash-run.log"
+            set +e
+            cargo testutils execute --save-output --max-duration 20 --max-idle 8 "$TEST_PATH" \
+              2>&1 | tee "$RESULT_DIR/flash-run-attempt-$attempt.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            cat "$RESULT_DIR/flash-run-attempt-$attempt.log" >> "$RESULT_DIR/flash-run.log"
 
-          if [[ -n "$FLASH_COMPLETION_MARKER" ]]; then
-            if [[ ! -f "$TEST_DIR/output.txt" ]] || ! grep -Fq -- "$FLASH_COMPLETION_MARKER" "$TEST_DIR/output.txt"; then
-              echo "Flash Player output did not contain the requested completion marker." >&2
-              exit 1
+            if [[ "$status" -eq 0 ]] && {
+              [[ -z "$FLASH_COMPLETION_MARKER" ]] || {
+                [[ -f "$TEST_DIR/output.txt" ]] &&
+                  grep -Fq -- "$FLASH_COMPLETION_MARKER" "$TEST_DIR/output.txt"
+              }
+            }; then
+              echo "Flash Player produced the expected completion marker on attempt $attempt." |
+                tee -a "$RESULT_DIR/flash-run.log"
+              flash_succeeded=true
+              break
             fi
+
+            echo "Flash Player attempt $attempt did not produce the expected output." |
+              tee -a "$RESULT_DIR/flash-run.log"
+            sleep 2
+          done
+
+          if [[ "$flash_succeeded" != true ]]; then
+            echo "Flash Player did not produce a valid baseline after three attempts." >&2
+            [[ -f "$TEST_DIR/output.txt" ]] && cat "$TEST_DIR/output.txt" >&2
+            exit 1
           fi
 
       - name: Execute the test in Ruffle and capture a differing trace

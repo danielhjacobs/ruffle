@@ -6,6 +6,7 @@ on:
       - diagnostic/pr-25656-review-tests-head
     paths:
       - tests/tests/swfs/avm1/movieclip_onconstruct_swf5/**
+      - .github/workflows/flash_player_conformance.yml
 
 permissions:
   contents: read
