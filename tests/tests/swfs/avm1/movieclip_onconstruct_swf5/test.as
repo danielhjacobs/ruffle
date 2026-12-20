@@ -1,3 +1,5 @@
+stop();
+
 var constructCalls = 0;
 
 MovieClip.prototype.onConstruct = function() {

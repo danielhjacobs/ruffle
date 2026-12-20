@@ -6,6 +6,7 @@ on:
       - diagnostic/pr-25656-review-tests-master
     paths:
       - tests/tests/swfs/avm1/attach_movie_after_unload/**
+      - .github/workflows/flash_player_conformance.yml
 
 permissions:
   contents: read
