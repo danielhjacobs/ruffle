@@ -4,7 +4,7 @@ var host = this._parent;
 host.unloadConstructCalls = 0;
 
 MovieClip.prototype.onConstruct = function() {
-    host.unloadConstructCalls++;
+    host.unloadConstructCalls = host.unloadConstructCalls + 1;
     trace("onConstruct called for " + this._name);
 };
 
