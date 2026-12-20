@@ -1639,6 +1639,7 @@ impl<'gc> MovieLoader<'gc> {
                         broadcaster,
                         istr!(uc, "broadcastMessage"),
                         &[istr!(uc, "onLoadStart").into(), clip.object1_or_undef()],
+                        false,
                         uc,
                     );
                 }
@@ -2059,6 +2060,7 @@ impl<'gc> MovieLoader<'gc> {
                             Value::from_usize_lossy(cur_len),
                             Value::from_usize_lossy(total_len),
                         ],
+                        false,
                         uc,
                     );
                 }
@@ -2221,6 +2223,7 @@ impl<'gc> MovieLoader<'gc> {
                             target_clip.object1_or_undef(),
                             status.into(),
                         ],
+                        false,
                         uc,
                     );
                 }
@@ -2295,6 +2298,7 @@ impl<'gc> MovieLoader<'gc> {
                             clip.object1_or_undef(),
                             error_message.into(),
                         ],
+                        false,
                         uc,
                     );
                 }
