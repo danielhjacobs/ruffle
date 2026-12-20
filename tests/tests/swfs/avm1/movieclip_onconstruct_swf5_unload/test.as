@@ -1,24 +1,30 @@
+stop();
+
 var host = this;
-var constructCalls = 0;
-var frame = 0;
+if (host.__reviewSwf5UnloadRan != true) {
+    host.__reviewSwf5UnloadRan = true;
 
-MovieClip.prototype.onConstruct = function() {
-    constructCalls++;
-    trace("onConstruct called for " + this._name);
-};
+    var constructCalls = 0;
+    var frame = 0;
 
-trace("unload target exists: " + (host.unloadTarget != undefined));
-host.unloadTarget.unloadMovie();
+    MovieClip.prototype.onConstruct = function() {
+        constructCalls++;
+        trace("onConstruct called for " + this._name);
+    };
 
-host.onEnterFrame = function() {
-    frame++;
-    if (frame == 3) {
-        trace("SWF5 onConstruct calls after unload: " + constructCalls);
-        if (constructCalls == 0) {
-            trace("SWF5_UNLOAD_ONCONSTRUCT_COMPLETE");
-        } else {
-            trace("SWF5_UNLOAD_ONCONSTRUCT_UNEXPECTED");
+    trace("unload target exists: " + (host.unloadTarget != undefined));
+    host.unloadTarget.unloadMovie();
+
+    host.onEnterFrame = function() {
+        frame++;
+        if (frame == 3) {
+            trace("SWF5 onConstruct calls after unload: " + constructCalls);
+            if (constructCalls == 0) {
+                trace("SWF5_UNLOAD_ONCONSTRUCT_COMPLETE");
+            } else {
+                trace("SWF5_UNLOAD_ONCONSTRUCT_UNEXPECTED");
+            }
+            delete host.onEnterFrame;
         }
-        delete host.onEnterFrame;
-    }
-};
+    };
+}
