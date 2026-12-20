@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - diagnostic/pr-25656-review-tests-head
+    paths:
+      - tests/tests/swfs/avm1/attach_movie_after_unload/**
 
 permissions:
   contents: read

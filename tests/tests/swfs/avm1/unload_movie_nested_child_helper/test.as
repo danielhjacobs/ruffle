@@ -1,15 +1,21 @@
 stop();
 
 var host = this;
-var parent = host.createEmptyMovieClip("parent", 1);
-var child = parent.createEmptyMovieClip("child", 1);
+var parentClip = host.createEmptyMovieClip("parent", 1);
 
-child.helper = function() {
-    return "helper result";
+parentClip.helper = function() {
+    return "parent helper result";
 };
+
+var child = parentClip.createEmptyMovieClip("child", 1);
 child.onUnload = function() {
-    trace("nested child helper result: " + this.helper());
-    trace("NESTED_CHILD_HELPER_COMPLETE");
+    var result = this._parent.helper();
+    trace("nested child parent helper result: " + result);
+    if (result == "parent helper result") {
+        trace("NESTED_CHILD_HELPER_COMPLETE");
+    } else {
+        trace("NESTED_CHILD_HELPER_UNEXPECTED");
+    }
 };
 
-parent.unloadMovie();
+parentClip.unloadMovie();
