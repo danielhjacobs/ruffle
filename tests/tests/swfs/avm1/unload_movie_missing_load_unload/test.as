@@ -11,11 +11,8 @@ host.onEnterFrame = function() {
     if (host.missingUnloadSequenceStarted == true && frame == 5) {
         var customType = typeof(target.customValue);
         trace("customValue after retry unload: " + customType);
-        if (customType == "undefined") {
-            trace("MISSING_LOAD_UNLOAD_COMPLETE");
-        } else {
-            trace("MISSING_LOAD_UNLOAD_UNEXPECTED");
-        }
+        trace("onConstruct calls after retry unload: " + host.unloadConstructCalls);
+        trace("MISSING_LOAD_UNLOAD_COMPLETE");
         delete host.onEnterFrame;
     } else if (frame == 55 && host.missingUnloadSequenceStarted != true) {
         trace("loaded movie timed out");
