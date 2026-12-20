@@ -1,15 +1,14 @@
 stop();
 
-var host = this._parent;
-host.unloadConstructCalls = 0;
+_level0.unloadConstructCalls = 0;
 
 MovieClip.prototype.onConstruct = function() {
-    host.unloadConstructCalls = host.unloadConstructCalls + 1;
     trace("onConstruct called for " + this._name);
+    _level0.unloadConstructCalls = _level0.unloadConstructCalls + 1;
 };
 
 this.customValue = "before unload";
-host.missingUnloadSequenceStarted = true;
+_level0.missingUnloadSequenceStarted = true;
 
 // Make all three calls from the loaded clip itself, in one frame.
 this.unloadMovie();
