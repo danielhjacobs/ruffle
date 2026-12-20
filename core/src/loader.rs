@@ -735,7 +735,7 @@ impl<'gc> MovieLoader<'gc> {
 
                 if let Some(mc) = clip.as_movie_clip() {
                     if !mc.movie().is_action_script_3() {
-                        mc.avm1_unload(uc);
+                        mc.avm1_unload(uc, true);
                         // Run onUnload before clearing properties or replacing the movie,
                         // which would otherwise discard the old object's queued handler.
                         Player::run_actions(uc);
@@ -913,7 +913,7 @@ impl<'gc> MovieLoader<'gc> {
 
         if let Some(mc) = clip.as_movie_clip() {
             if !mc.movie().is_action_script_3() {
-                mc.avm1_unload(uc);
+                mc.avm1_unload(uc, true);
             }
             mc.replace_with_movie(uc, None, false, None);
         }
