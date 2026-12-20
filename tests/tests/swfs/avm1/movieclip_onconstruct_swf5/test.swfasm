@@ -14,6 +14,7 @@ Swf(
         ShowFrame,
         DoAction(Rascal(file: "test.as")),
         ShowFrame,
+        ShowFrame,
         End,
     ],
 )

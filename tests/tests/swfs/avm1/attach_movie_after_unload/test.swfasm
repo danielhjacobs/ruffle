@@ -13,6 +13,10 @@ Swf(
         ExportAssets([(character: 1, name: "testclip")]),
         DoAction(Rascal(file: "test.as")),
         ShowFrame,
+        ShowFrame,
+        ShowFrame,
+        ShowFrame,
+        ShowFrame,
         End,
     ],
 )
