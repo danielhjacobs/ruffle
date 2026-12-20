@@ -1,0 +1,19 @@
+name: PR 25656 review test - movieclip_onconstruct_swf5_unload (head)
+
+on:
+  push:
+    branches:
+      - diagnostic/pr-25656-review-tests-head
+    paths:
+      - tests/tests/swfs/avm1/movieclip_onconstruct_swf5_unload/**
+      - .github/workflows/flash_player_conformance.yml
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    uses: ./.github/workflows/flash_player_conformance.yml
+    with:
+      test_path: avm1/movieclip_onconstruct_swf5_unload
+      flash_completion_marker: SWF5_UNLOAD_ONCONSTRUCT_COMPLETE
