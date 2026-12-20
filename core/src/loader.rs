@@ -735,7 +735,7 @@ impl<'gc> MovieLoader<'gc> {
 
                 if let Some(mc) = clip.as_movie_clip() {
                     if !mc.movie().is_action_script_3() {
-                        mc.avm1_unload(uc);
+                        mc.avm1_unload(uc, true);
                         // Run onUnload before clearing properties or replacing the movie,
                         // which would otherwise discard the old object's queued handler.
                         Player::run_actions(uc);
@@ -913,7 +913,7 @@ impl<'gc> MovieLoader<'gc> {
 
         if let Some(mc) = clip.as_movie_clip() {
             if !mc.movie().is_action_script_3() {
-                mc.avm1_unload(uc);
+                mc.avm1_unload(uc, true);
             }
             mc.replace_with_movie(uc, None, false, None);
         }
@@ -1654,6 +1654,7 @@ impl<'gc> MovieLoader<'gc> {
                         broadcaster,
                         istr!(uc, "broadcastMessage"),
                         &[istr!(uc, "onLoadStart").into(), clip.object1_or_undef()],
+                        false,
                         uc,
                     );
                 }
@@ -2074,6 +2075,7 @@ impl<'gc> MovieLoader<'gc> {
                             Value::from_usize_lossy(cur_len),
                             Value::from_usize_lossy(total_len),
                         ],
+                        false,
                         uc,
                     );
                 }
@@ -2236,6 +2238,7 @@ impl<'gc> MovieLoader<'gc> {
                             target_clip.object1_or_undef(),
                             status.into(),
                         ],
+                        false,
                         uc,
                     );
                 }
@@ -2310,6 +2313,7 @@ impl<'gc> MovieLoader<'gc> {
                             clip.object1_or_undef(),
                             error_message.into(),
                         ],
+                        false,
                         uc,
                     );
                 }
