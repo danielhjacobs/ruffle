@@ -210,9 +210,15 @@ pub trait TDisplayObjectContainer<'gc>:
         child: DisplayObject<'gc>,
         depth: Depth,
     ) -> Option<DisplayObject<'gc>> {
-        let removed_child = self
-            .raw_container_mut(context.gc())
-            .replace_at_depth(child, depth);
+        let mut raw_container = self.raw_container_mut(context.gc());
+        let removed_child = raw_container.replace_at_depth(child, depth);
+
+        if !raw_container.is_action_script_3() {
+            child.set_avm1_removed(false);
+            child.set_avm1_pending_removal(false);
+        }
+        raw_container.update_pending_removals();
+        drop(raw_container);
 
         child.set_parent(context, Some(self.into()));
         child.set_place_frame(0);
@@ -226,7 +232,7 @@ pub trait TDisplayObjectContainer<'gc>:
             // and doing so for AVM1 can e.g. break the logic of the audio
             // manager's `stop_sounds_on_parent_and_children` method.
             // (See https://github.com/ruffle-rs/ruffle/issues/21500)
-            removed_child.avm1_unload(context);
+            removed_child.avm1_unload(context, true);
         }
 
         let this: DisplayObject<'_> = self.into();
@@ -295,10 +301,13 @@ pub trait TDisplayObjectContainer<'gc>:
         child.set_parent(context, Some(this));
         if !self.raw_container().is_action_script_3() {
             child.set_avm1_removed(false);
+            child.set_avm1_pending_removal(false);
         }
 
-        self.raw_container_mut(context.gc())
-            .insert_at_id(child, index);
+        let mut raw_container = self.raw_container_mut(context.gc());
+        raw_container.insert_at_id(child, index);
+        raw_container.update_pending_removals();
+        drop(raw_container);
 
         if parent_changed {
             dispatch_added_event(this, child, child_was_on_stage, context);
@@ -387,7 +396,7 @@ pub trait TDisplayObjectContainer<'gc>:
 
         if removed_from_render_list {
             if !this.raw_container().is_action_script_3() {
-                child.avm1_unload(context);
+                child.avm1_unload(context, true);
             } else if child.object2().is_some() {
                 //TODO: This is an awful, *awful* hack to deal with the fact
                 //that unloaded AVM1 clips see their parents, while AVM2 clips
@@ -1106,7 +1115,7 @@ impl<'gc> ChildContainer<'gc> {
 
         if let Some(mc) = child.as_movie_clip() {
             // Clip events should still fire
-            mc.event_dispatch(context, crate::events::ClipEvent::Unload);
+            mc.event_dispatch_for_delayed_removal(context, crate::events::ClipEvent::Unload);
         }
     }
 
