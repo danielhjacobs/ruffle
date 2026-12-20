@@ -1,0 +1,4 @@
+onConstruct called for duplicated
+duplicate exists: true
+SWF5 onConstruct calls: 1
+SWF5_ONCONSTRUCT_UNEXPECTED
