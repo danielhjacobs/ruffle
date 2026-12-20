@@ -2294,6 +2294,12 @@ impl Player {
                     }
                 }
 
+                ActionType::ClearAvm1UnloadEvent => {
+                    if let Some(clip) = action.clip.as_movie_clip() {
+                        clip.reset_avm1_unload_event();
+                    }
+                }
+
                 ActionType::NotifyListeners {
                     listener,
                     method,
