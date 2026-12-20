@@ -1912,7 +1912,27 @@ impl<'gc> MovieClip<'gc> {
                 // If the ID is 0, we are modifying a previous child. Otherwise, we're replacing it.
                 // If it's a rewind, we removed any dead children above, so we always
                 // modify the previous child.
-                (_, Some(prev_child), true) | (PlaceObjectAction::Modify, Some(prev_child), _) => {
+                (_, Some(prev_child), true) => {
+                    prev_child.apply_place_object(context, &params.place_object);
+
+                    // A clip removed by an intermediate frame can survive a
+                    // rewind because the final placement puts it back at the
+                    // same depth. Reactivate it and fire onLoad again, as if
+                    // the playhead had advanced to that placement normally.
+                    if !clip.movie().is_action_script_3()
+                        && (prev_child.avm1_removed() || prev_child.avm1_pending_removal())
+                    {
+                        prev_child.set_avm1_removed(false);
+                        prev_child.set_avm1_pending_removal(false);
+                        clip.raw_container_mut(context.gc())
+                            .update_pending_removals();
+
+                        if let Some(movie_clip) = prev_child.as_movie_clip() {
+                            movie_clip.event_dispatch(context, ClipEvent::Load);
+                        }
+                    }
+                }
+                (PlaceObjectAction::Modify, Some(prev_child), _) => {
                     prev_child.apply_place_object(context, &params.place_object);
                 }
                 (PlaceObjectAction::Replace(id), Some(prev_child), _) => {
@@ -2539,14 +2559,17 @@ impl<'gc> MovieClip<'gc> {
         }
     }
 
-    /// Reset the per-script-state unload-event guard after a load has handled
-    /// the previous script object's queued unload callback.
+    /// Reset the unload-event guard when a removed MovieClip is attached again.
     pub(crate) fn reset_avm1_unload_event(self) {
         self.0.avm1_unload_event_dispatched.set(false);
     }
 
+    /// Whether this MovieClip is waiting for unloadMovie to finish.
+    pub(crate) fn avm1_unload_is_pending(self) -> bool {
+        self.0.avm1_unload_state.get().is_pending()
+    }
+
     /// Cancel a pending unloadMovie operation when a replacement load takes over this clip.
-    #[allow(dead_code)]
     pub(crate) fn cancel_avm1_unload_movie(self) {
         let state = match self.0.avm1_unload_state.get() {
             Avm1UnloadState::Pending => Avm1UnloadState::Active,
@@ -3236,8 +3259,15 @@ impl<'gc> MovieClip<'gc> {
                     );
                 }
             }
-        }
 
+            if event == ClipEvent::Unload && is_delayed_removal {
+                context.action_queue.queue_action(
+                    self.into(),
+                    ActionType::ClearAvm1UnloadEvent,
+                    true,
+                );
+            }
+        }
         handled
     }
 }
