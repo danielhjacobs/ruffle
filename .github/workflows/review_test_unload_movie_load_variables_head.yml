@@ -13,4 +13,4 @@ jobs:
     uses: ./.github/workflows/flash_player_conformance.yml
     with:
       test_path: avm1/unload_movie_load_variables
-      flash_completion_marker: LOAD_VARIABLES_COMPLETE
+      flash_completion_marker: "loaded variable after unload: hello"

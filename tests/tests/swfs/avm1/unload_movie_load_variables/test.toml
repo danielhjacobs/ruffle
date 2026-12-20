@@ -1,5 +1,4 @@
 num_ticks = 50
-use_network = true
 
 [[compilers]]
 type = "Rascal"

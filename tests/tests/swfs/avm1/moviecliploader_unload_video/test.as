@@ -12,8 +12,7 @@ var loader = new MovieClipLoader();
 trace("video target exists: " + (videoRef != undefined));
 trace("unloadClip returned: " + loader.unloadClip(videoRef));
 
-// The native display object should now be marked as removed.
-// An ordinary method invocation should no longer execute.
+// unloadClip does not remove a Video object, so its script methods remain callable.
 videoRef.probeAfterUnload();
 
 trace("probe calls after unload: " + probeCalls);
