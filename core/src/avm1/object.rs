@@ -305,7 +305,6 @@ impl<'gc> Object<'gc> {
         self.call_method_inner(name, args, activation, reason, false)
     }
 
-    #[allow(dead_code)]
     pub(crate) fn call_method_for_unload(
         self,
         name: AvmString<'gc>,

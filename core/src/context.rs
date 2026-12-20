@@ -741,6 +741,9 @@ pub enum ActionType<'gc> {
     /// Perform unloadMovie after actions already queued for the current frame.
     PerformAvm1UnloadMovie,
 
+    /// Clear the unload-event guard after delayed-removal handlers run.
+    ClearAvm1UnloadEvent,
+
     /// An event handler method, e.g. `onEnterFrame`.
     Method {
         object: Avm1Object<'gc>,
@@ -795,6 +798,7 @@ impl fmt::Debug for ActionType<'_> {
             }
             ActionType::FinishAvm1Unload { .. } => f.write_str("ActionType::FinishAvm1Unload"),
             ActionType::PerformAvm1UnloadMovie => f.write_str("ActionType::PerformAvm1UnloadMovie"),
+            ActionType::ClearAvm1UnloadEvent => f.write_str("ActionType::ClearAvm1UnloadEvent"),
             ActionType::Method { object, name, args } => f
                 .debug_struct("ActionType::Method")
                 .field("object", object)
