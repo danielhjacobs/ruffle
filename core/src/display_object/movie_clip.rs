@@ -36,8 +36,8 @@ use crate::font::{Font, FontType};
 use crate::frame_lifecycle::{FramePhase, run_inner_goto_frame};
 use crate::library::MovieLibrary;
 use crate::limits::ExecutionLimit;
+use crate::loader::ContentType;
 use crate::loader::LoadManager;
-use crate::loader::{self, ContentType};
 use crate::streams::NetStream;
 use crate::string::{AvmString, SwfStrExt as _, WStr, WString};
 use crate::tag_utils::{self, ControlFlow, Error, SwfMovie, SwfMovieData, SwfSlice, SwfStream};
@@ -2497,15 +2497,8 @@ impl<'gc> MovieClip<'gc> {
         movie
     }
 
-    /// This unloads the MovieClip.
-    ///
-    /// This means that one frame after this method has been called, avm1_unload and
-    /// transform_to_unloaded_state get called and the MovieClip enters the unloaded
-    /// state in which some attributes have certain values.
-    // TODO: Look at where avm1_unload gets called directly. Does Flash also execute these
-    // calls with one frame delay? Does transform_to_unloaded_state need to get executed
-    // after one frame if the target is a MovieClip? Test the behaviour and adapt the code
-    // if necessary.
+    /// Queue the unloaded state transition after the other actions already scheduled
+    /// for the current frame.
     pub fn avm1_unload_movie(self, context: &mut UpdateContext<'gc>) {
         let state = self.0.avm1_unload_state.get();
         if state.is_pending() {
@@ -2533,40 +2526,21 @@ impl<'gc> MovieClip<'gc> {
             return;
         }
 
-        if self.is_root() {
-            let player = context.player_handle();
-            let mc = MovieClipHandle::stash(context, self);
-            let future = Box::pin(async move {
-                player
-                    .lock()
-                    .unwrap()
-                    .update(|uc| -> Result<(), loader::Error> {
-                        let mc = mc.fetch(uc);
-                        // A replacement load supersedes this deferred root unload.
-                        if mc.0.avm1_unload_state.get().is_pending() {
-                            mc.avm1_unload(uc, true);
-                            mc.transform_to_unloaded_state(uc);
-                        }
-                        Ok(())
-                    })?;
-                Ok(())
-            });
-
-            context.navigator.spawn_future(future);
-        } else {
-            self.avm1_unload(context, true);
-            self.transform_to_unloaded_state(context);
+        // A removal in the meantime takes precedence over the requested unload.
+        // Otherwise the unload would replace the clip before delayed removal can
+        // finish, leaving it behind in the display list.
+        if self.avm1_removed() || self.avm1_pending_removal() {
+            self.cancel_avm1_unload_movie();
+            return;
         }
+
+        self.avm1_unload(context, true);
+        self.transform_to_unloaded_state(context);
     }
 
     /// Reset the unload-event guard when a removed MovieClip is attached again.
     pub(crate) fn reset_avm1_unload_event(self) {
         self.0.avm1_unload_event_dispatched.set(false);
-    }
-
-    /// Whether this MovieClip is waiting for unloadMovie to finish.
-    pub(crate) fn avm1_unload_is_pending(self) -> bool {
-        self.0.avm1_unload_state.get().is_pending()
     }
 
     /// Cancel a pending unloadMovie operation when a replacement load takes over this clip.
