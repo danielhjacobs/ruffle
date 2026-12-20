@@ -11,6 +11,7 @@ Swf(
             ],
         ),
         PlaceObject2(depth: 1, character: 1, name: "source"),
+        ShowFrame,
         DoAction(Rascal(file: "test.as")),
         ShowFrame,
         End,
