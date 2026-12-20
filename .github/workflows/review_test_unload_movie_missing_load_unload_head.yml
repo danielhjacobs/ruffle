@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   conformance:
-    uses: ruffle-rs/ruffle/.github/workflows/flash_player_conformance.yml@3035837994e749a8dd47d88a144b77855b76729f
+    uses: ./.github/workflows/flash_player_conformance.yml
     with:
       test_path: avm1/unload_movie_missing_load_unload
       flash_completion_marker: MISSING_LOAD_UNLOAD_COMPLETE

@@ -1,0 +1,220 @@
+name: Flash Player conformance test
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_path:
+        description: Path under tests/tests/swfs
+        required: true
+        type: string
+      flash_completion_marker:
+        description: Optional literal string that must appear in output.txt
+        required: false
+        default: ""
+        type: string
+  workflow_call:
+    inputs:
+      test_path:
+        description: Path under tests/tests/swfs
+        required: true
+        type: string
+      flash_completion_marker:
+        description: Optional literal string that must appear in output.txt
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test ${{ inputs.test_path }} in Flash Player and Ruffle
+    runs-on: ubuntu-24.04
+    env:
+      FEATURES: lzma,jpegxr,imgtests,freetype
+      TEST_PATH: ${{ inputs.test_path }}
+      FLASH_COMPLETION_MARKER: ${{ inputs.flash_completion_marker }}
+      RESULT_DIR: target/flash-player-conformance
+      XDG_RUNTIME_DIR: ""
+      CARGO_INCREMENTAL: "1"
+      RUFFLE_TEST_OPTS: "--compile-mode=use-precompiled"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+          sudo apt-get install -y xvfb libgtk2.0-0t64 libnss3 libnspr4 libasound2t64 libxss1
+
+      - name: Cache Cargo output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "flash-player-conformance"
+
+      - name: Validate conformance test path
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$TEST_PATH" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$ ]]; then
+            echo "Invalid test path: $TEST_PATH" >&2
+            exit 1
+          fi
+          TEST_DIR="tests/tests/swfs/$TEST_PATH"
+          if [[ ! -d "$TEST_DIR" || ! -f "$TEST_DIR/test.toml" ]]; then
+            echo "Expected test directory and test.toml at $TEST_DIR" >&2
+            exit 1
+          fi
+          mkdir -p "$RESULT_DIR"
+          printf '%s\\n' "$TEST_PATH" > "$RESULT_DIR/test-path.txt"
+          echo "TEST_DIR=$TEST_DIR" >> "$GITHUB_ENV"
+
+      - name: Compile the SWF from its test sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo testutils compile "$TEST_PATH" 2>&1 | tee "$RESULT_DIR/compile.log"
+
+      - name: Install Flash Player 32 debugger
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 --retry-all-errors \\
+            https://fpdownload.macromedia.com/pub/flashplayer/updaters/32/flash_player_sa_linux_debug.x86_64.tar.gz \\
+            --output /tmp/flash-player-debugger.tar.gz
+          mkdir -p /tmp/flash-player-debugger
+          tar -xzf /tmp/flash-player-debugger.tar.gz -C /tmp/flash-player-debugger
+          FLASH_PLAYER="$(find /tmp/flash-player-debugger -type f -name flashplayerdebugger -print -quit)"
+          test -n "$FLASH_PLAYER"
+          chmod +x "$FLASH_PLAYER"
+          ldd "$FLASH_PLAYER" | tee "$RESULT_DIR/flash-player-ldd.txt"
+          if grep -q "not found" "$RESULT_DIR/flash-player-ldd.txt"; then
+            echo "Flash Player has unresolved shared-library dependencies" >&2
+            exit 1
+          fi
+          cat > .flash_players.toml <<EOF
+          [[players]]
+          version = 32
+          path = "$FLASH_PLAYER"
+          EOF
+          cp .flash_players.toml "$RESULT_DIR/flash_players.toml"
+
+      - name: Execute the test in Flash Player
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \\
+            2>&1 | tee "$RESULT_DIR/flash-run.log"
+          if [[ -n "$FLASH_COMPLETION_MARKER" ]]; then
+            if [[ ! -f "$TEST_DIR/output.txt" ]] || ! grep -Fq -- "$FLASH_COMPLETION_MARKER" "$TEST_DIR/output.txt"; then
+              echo "Flash Player output did not contain the requested completion marker." >&2
+              exit 1
+            fi
+          fi
+
+      - name: Execute the test in Ruffle and capture a differing trace
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_ruffle() {
+            local log_file="$1"
+            set +e
+            cargo test --locked --profile ci --package tests --test tests \\
+              --features "$FEATURES" \\
+              -- "$TEST_PATH" --nocapture \\
+              2>&1 | tee "$log_file"
+            local status=${PIPESTATUS[0]}
+            set -e
+            return "$status"
+          }
+          find_ruffle_trace() {
+            find "$TEST_DIR" -type f -name '*.ruffle.txt' -print -quit
+          }
+          trace_generated_message="No trace to compare to! Saved actual trace as Ruffle-expected."
+          if run_ruffle "$RESULT_DIR/ruffle-run.log"; then
+            echo "Ruffle output matches the expected test result."
+            exit 0
+          else
+            initial_status=$?
+          fi
+          if grep -Fq "$trace_generated_message" "$RESULT_DIR/ruffle-run.log" \\
+            && [[ -n "$(find_ruffle_trace)" ]]; then
+            echo "Ruffle generated its trace baseline using the existing test.toml setting."
+          else
+            if grep -Eq '^[[:space:]]*\\[subtests([.]|])' "$TEST_DIR/test.toml"; then
+              echo "Not generating a trace baseline automatically for a test.toml with subtests." >&2
+              exit "$initial_status"
+            fi
+            cp "$TEST_DIR/test.toml" "$RESULT_DIR/test.toml.original"
+            python3 - "$TEST_DIR/test.toml" <<'PY'
+          import pathlib
+          import re
+          import sys
+          path = pathlib.Path(sys.argv[1])
+          contents = path.read_text()
+          first_table = re.search(r"(?m)^\\s*\\[", contents)
+          root_end = first_table.start() if first_table else len(contents)
+          root = contents[:root_end]
+          known_failure = re.search(
+              r"(?m)^(?P<prefix>[ \\t]*known_failure[ \\t]*=[ \\t]*)"
+              r"(?P<value>true|false)(?P<suffix>[ \\t]*(?:#.*)?)$",
+              root,
+          )
+          if known_failure:
+              start, end = known_failure.span("value")
+              contents = contents[:start] + "true" + contents[end:]
+          else:
+              contents = "known_failure = true\\n" + contents
+          path.write_text(contents)
+          PY
+            if run_ruffle "$RESULT_DIR/ruffle-baseline-generation.log"; then
+              generation_status=0
+            else
+              generation_status=$?
+            fi
+            if grep -Fq "$trace_generated_message" "$RESULT_DIR/ruffle-baseline-generation.log" \\
+              && [[ -n "$(find_ruffle_trace)" ]]; then
+              echo "Captured the differing Ruffle trace."
+            elif [[ "$generation_status" -eq 0 ]] && [[ -n "$(find_ruffle_trace)" ]]; then
+              echo "The existing Ruffle trace baseline matches."
+            else
+              cp "$RESULT_DIR/test.toml.original" "$TEST_DIR/test.toml"
+              echo "Ruffle failed for a reason that did not produce a trace baseline." >&2
+              exit "$initial_status"
+            fi
+          fi
+          if run_ruffle "$RESULT_DIR/ruffle-baseline-verification.log"; then
+            echo "Ruffle trace baseline verified."
+          else
+            verification_status=$?
+            echo "Ruffle did not match its captured trace baseline." >&2
+            exit "$verification_status"
+          fi
+
+      - name: Collect test sources and generated output
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULT_DIR"
+          if [[ -n "${TEST_DIR:-}" && -d "$TEST_DIR" ]]; then
+            mkdir -p "$RESULT_DIR/test"
+            cp -a "$TEST_DIR/." "$RESULT_DIR/test/"
+          fi
+          if [[ -f .flash_players.toml ]]; then
+            cp .flash_players.toml "$RESULT_DIR/flash_players.toml"
+          fi
+
+      - name: Upload test sources and player output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flash-player-conformance-${{ github.run_id }}
+          path: target/flash-player-conformance/
+          if-no-files-found: warn
+          retention-days: 14
