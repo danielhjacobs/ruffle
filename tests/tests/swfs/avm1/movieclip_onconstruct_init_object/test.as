@@ -1,7 +1,12 @@
 stop();
 
+var constructsBeforeInit = 0;
+
 MovieClip.prototype.onConstruct = function() {
     trace("onConstruct " + this._name + " before init value=" + this.initValue);
+    if (this.initValue == undefined) {
+        constructsBeforeInit++;
+    }
     this.initValue = "construct default";
 };
 
@@ -14,4 +19,11 @@ var duplicated = attached.duplicateMovieClip(
     {initValue: "duplicate init"}
 );
 trace("duplicateMovieClip final value: " + duplicated.initValue);
-trace("INIT_OBJECT_ORDER_COMPLETE");
+
+if (constructsBeforeInit == 2
+    && attached.initValue == "attach init"
+    && duplicated.initValue == "duplicate init") {
+    trace("INIT_OBJECT_ORDER_COMPLETE");
+} else {
+    trace("INIT_OBJECT_ORDER_UNEXPECTED");
+}

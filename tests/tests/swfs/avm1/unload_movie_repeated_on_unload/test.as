@@ -1,5 +1,3 @@
-stop();
-
 var host = this;
 var unloadCalls = 0;
 var frame = 0;
@@ -7,10 +5,13 @@ var frame = 0;
 function sameNameOnUnload() {
     unloadCalls++;
     trace("onUnload call " + unloadCalls);
+
     if (unloadCalls == 1) {
         var replacement = host.createEmptyMovieClip("same", 1);
         trace("replacement created: " + (replacement != undefined));
-        replacement.onUnload = sameNameOnUnload;
+        if (replacement != undefined) {
+            replacement.onUnload = sameNameOnUnload;
+        }
     }
 }
 
@@ -20,9 +21,13 @@ original.unloadMovie();
 
 host.onEnterFrame = function() {
     frame++;
-    if (frame == 3) {
+    if (frame == 4) {
         trace("final onUnload calls: " + unloadCalls);
-        trace("REPEATED_ONUNLOAD_COMPLETE");
+        if (unloadCalls == 1) {
+            trace("REPEATED_ONUNLOAD_COMPLETE");
+        } else {
+            trace("REPEATED_ONUNLOAD_UNEXPECTED");
+        }
         delete host.onEnterFrame;
     }
 };
