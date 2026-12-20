@@ -1645,6 +1645,11 @@ impl<'gc> MovieClip<'gc> {
 
                     // Run first frame.
                     child.post_instantiation(context, None, Instantiator::Movie, false);
+                    if !movie.is_action_script_3()
+                        && let Some(clip) = child.as_movie_clip()
+                    {
+                        clip.call_on_construct_handler(context);
+                    }
                     child.enter_frame(context);
                     // In AVM1, children are added in `run_frame` so this is necessary.
                     // In AVM2 we add them in `construct_frame` so calling this causes
@@ -2095,8 +2100,11 @@ impl<'gc> MovieClip<'gc> {
                 self.run_frame_avm1(activation.context);
             }
 
-            // Flash invokes onConstruct before applying attachMovie's init object.
-            self.call_on_construct_handler(activation.context);
+            // Flash invokes onConstruct for AVM1-script-created clips before
+            // applying attachMovie/duplicateMovieClip init-object properties.
+            if matches!(instantiated_by, Instantiator::Avm1) {
+                self.call_on_construct_handler(activation.context);
+            }
 
             if let Some(init_object) = init_object {
                 // AVM1 sets keys in reverse order (compared to enumeration order).
@@ -2614,15 +2622,15 @@ impl<'gc> MovieClip<'gc> {
 
         // Keep the old object installed until its unload handlers have run.
         // References created by onConstruct can already access the fresh object.
-        if self.swf_version() >= 6 {
-            if let Err(error) = object.call_method(
+        if self.swf_version() >= 6
+            && let Err(error) = object.call_method(
                 istr!("onConstruct"),
                 &[],
                 &mut activation,
                 Avm1ExecutionReason::Special,
-            ) {
-                Avm1::handle_error(&mut activation, error);
-            }
+            )
+        {
+            Avm1::handle_error(&mut activation, error);
         }
 
         activation.context.action_queue.queue_action(
