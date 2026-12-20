@@ -1,8 +1,6 @@
 num_ticks = 6
 
 [[compilers]]
-type = "Rascal"
+type = "Swfasm"
+source = "test.swfasm"
 target = "test.swf"
-scripts = ["test.as"]
-swf_version = 5
-frame_rate = 12.0
