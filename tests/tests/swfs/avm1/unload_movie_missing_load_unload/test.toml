@@ -1,4 +1,4 @@
-num_ticks = 65
+num_ticks = 70
 
 [[compilers]]
 type = "Rascal"
