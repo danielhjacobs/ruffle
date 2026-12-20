@@ -1,0 +1,2 @@
+new listener handler
+LISTENER_REPLACEMENT_COMPLETE
