@@ -1,0 +1,12 @@
+name: Unload master conformance 22 - unload_movie_root_load_race
+
+on:
+  push:
+    branches:
+      - rebase/unload-master-conformance
+
+jobs:
+  conformance:
+    uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@flash-player-conformance
+    with:
+      test_path: avm1/unload_movie_root_load_race

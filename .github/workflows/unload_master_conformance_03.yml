@@ -1,0 +1,12 @@
+name: Unload master conformance 03 - movieclip_onconstruct_avm1
+
+on:
+  push:
+    branches:
+      - rebase/unload-master-conformance
+
+jobs:
+  conformance:
+    uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@flash-player-conformance
+    with:
+      test_path: avm1/movieclip_onconstruct_avm1
