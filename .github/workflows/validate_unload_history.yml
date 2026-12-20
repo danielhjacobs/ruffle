@@ -1,0 +1,88 @@
+name: Validate unloadMovie commit history
+
+on:
+  push:
+    branches:
+      - validate/unload-sequential
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Lints and full tests for each commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      FEATURES: lzma,jpegxr,imgtests,freetype
+      TEST_OPTS: --workspace --locked --no-fail-fast -j 4
+      CARGO_INCREMENTAL: '1'
+      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt install -y $(cat .github/linux-dependencies.txt)
+
+      - name: Install cargo nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - name: Install panache
+        uses: taiki-e/install-action@v2
+        with:
+          tool: panache@3.20.0
+
+      - name: Validate every commit independently
+        shell: bash
+        run: |
+          set -euo pipefail
+          commits=(
+            b6cb29b8d6c0186f21872bac3c2bfd10b6ca8da3
+            e61c4269fbad2e83d35f25d994f2d8f6f8fffb14
+            3ecec6a8823e2e787200cc2d3464674a25994c60
+            d78c28443dc1a66c705da23717c5e1a29dfec0db
+            94089c9a291e27238ab408a3b997891d447dd13a
+            9be83d305f17e2454ad995eccd8a4e3b3b7f0648
+            250e7ea18a7892ebe971f076f29cca8513a4c270
+            f3eaee11f18707f7891101ccece8a18bb7f9296a
+            885efd8d42d142d11e5435124e441777affba460
+            f4b7187237741843983b4e991424667030c79045
+          )
+
+          for sha in "${commits[@]}"; do
+            echo "::group::Validate commit ${sha}"
+            git checkout --detach "${sha}"
+
+            cargo fmt --all -- --check
+            cargo clippy --all --all-features --tests -- -D warnings
+            cargo clippy --all --all-features -- -D warnings
+            RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+
+            cargo nextest run --profile ci --cargo-profile ci ${TEST_OPTS} --features ${FEATURES}
+            cargo test --doc --profile ci ${TEST_OPTS} --features ${FEATURES}
+
+            RUSTFLAGS="-D warnings" cargo build --locked --target wasm32-unknown-unknown --profile web-wasm-extensions --all-features
+            echo "::endgroup::"
+          done
+
+      - name: Check fuzz formatting and clippy
+        shell: bash
+        run: |
+          cd fuzz
+          cargo fmt --all -- --check
+          cargo clippy --all -- -D warnings
+
+      - name: Check Markdown formatting
+        run: panache format --check .
