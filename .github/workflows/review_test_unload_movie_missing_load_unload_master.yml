@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - diagnostic/pr-25656-review-tests-master
+    paths:
+      - tests/tests/swfs/avm1/unload_movie_missing_load_unload/**
 
 permissions:
   contents: read

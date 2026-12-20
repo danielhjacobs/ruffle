@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - diagnostic/pr-25656-review-tests-master
+    paths:
+      - tests/tests/swfs/avm1/movieclip_onconstruct_init_object/**
 
 permissions:
   contents: read
