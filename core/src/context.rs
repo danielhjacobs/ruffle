@@ -520,8 +520,10 @@ pub enum ActionPriority {
     Initialize,
     /// `MovieClip` construction actions.
     Construct,
-    /// Normal frame/event actions, method calls and listener notifications. Run last.
+    /// Normal frame/event actions, method calls and listener notifications.
     Default,
+    /// Deferred unloadMovie operations. Run after all other queued actions.
+    Unload,
 }
 
 /// Action and gotos need to be queued up to execute at the end of the frame.
@@ -761,6 +763,7 @@ impl ActionType<'_> {
             ActionType::Construct { .. } | ActionType::ConstructAvm1UnloadedMovieClip { .. } => {
                 ActionPriority::Construct
             }
+            ActionType::PerformAvm1UnloadMovie => ActionPriority::Unload,
             _ => ActionPriority::Default,
         }
     }
