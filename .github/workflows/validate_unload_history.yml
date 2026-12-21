@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - validate/unload-sequential
+  pull_request:
+    branches:
+      - validate/unload-sequential
 
 permissions:
   contents: read
