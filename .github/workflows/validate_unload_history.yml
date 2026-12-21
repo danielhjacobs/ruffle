@@ -60,7 +60,7 @@ jobs:
             7e4fd4df4c57b3fd8c90731fb71508178e0aa109
             2928bcb91ee0ef0793620b70e082ad0342484c87
             664069f14b00b3694a681753efef8bfe6c2a21ac
-          ))
+          )
 
           for sha in "${commits[@]}"; do
             echo "::group::Validate commit ${sha}"
