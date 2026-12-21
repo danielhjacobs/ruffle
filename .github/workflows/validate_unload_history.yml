@@ -1,9 +1,7 @@
 name: Validate unloadMovie commit history
+# Trigger the commit-by-commit validator from a fork-only PR as well.
 
 on:
-  push:
-    branches:
-      - validate/unload-sequential
   pull_request:
     branches:
       - validate/unload-sequential
@@ -53,15 +51,15 @@ jobs:
           set -euo pipefail
           commits=(
             85b515f3f27c81790a56539148f7a1b7d8254381
-            517fd9c9abdafb797ff1037feea813e506453567
-            6efae8f616afa5a134a99808967a23111a1f207b
-            e80d79be9c2b330999260463096f5f53366a4f4d
-            c0429a207055bd2fbced106572f7963d156b2c19
-            a400dcbd8642b6b3b2cb5a43994a7295611d7837
-            181cb9d37cb0953c92eb557c09f23a59ea3fdb13
-            fc2c0e85100e63219283112ab7f380c2e5adbb2a
-            06c616261f2e1d4aad02c3cd3e5348298d4b76f4
-            b145a21e7da51633d085c3e6a255e36a51d5e53c
+            06b907dffbbfebfd0f94b75437312bee26a5ade3
+            cfb9d471e5f4a620e57d56a2a15afd1d44d12fb1
+            f56e43829ddd5531b52bbe7ecfa4134bdba33092
+            de4663a26f01a7d8a6c1b3c08d56a006ff9be183
+            5b3787fdbea948ed3fc18ca20ced5de665d27fc4
+            2418c948f31fac5b154155fb3ea7f2c930c52b41
+            d1ee53e8967b53fd452d172931fba94b4d32e728
+            e2f59d96a1a54c7ded6a286a24e640195f45e7d7
+            66edc4512d17fbbb0c8ccc0a165ee1e7115a7547
           )
 
           for sha in "${commits[@]}"; do
@@ -76,7 +74,11 @@ jobs:
             cargo nextest run --profile ci --cargo-profile ci ${TEST_OPTS} --features ${FEATURES}
             cargo test --doc --profile ci ${TEST_OPTS} --features ${FEATURES}
 
-            RUSTFLAGS="-D warnings" cargo build --locked -p ruffle_web --target wasm32-unknown-unknown --profile web-wasm-extensions --all-features
+            (
+              cd web/packages/core
+              RUSTFLAGS='-D warnings --cfg=web_sys_unstable_apis --cfg=getrandom_backend="wasm_js" -Aunknown_lints -C target-feature=+bulk-memory,+simd128,+nontrapping-fptoint,+sign-ext,+reference-types' \
+                cargo build --locked --target wasm32-unknown-unknown --profile web-wasm-extensions --all-features
+            )
             echo "::endgroup::"
           done
 
