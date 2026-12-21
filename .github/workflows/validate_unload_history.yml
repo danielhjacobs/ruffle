@@ -73,7 +73,7 @@ jobs:
             cargo nextest run --profile ci --cargo-profile ci ${TEST_OPTS} --features ${FEATURES}
             cargo test --doc --profile ci ${TEST_OPTS} --features ${FEATURES}
 
-            RUSTFLAGS="-D warnings" cargo build --locked --target wasm32-unknown-unknown --profile web-wasm-extensions --all-features
+            RUSTFLAGS="-D warnings" cargo build --locked -p ruffle_web --target wasm32-unknown-unknown --profile web-wasm-extensions --all-features
             echo "::endgroup::"
           done
 
