@@ -1029,46 +1029,9 @@ pub fn load_form_into_object<'gc>(
             let current_object = movie_clip.and_then(|movie_clip| movie_clip.object1());
             let that = current_object.unwrap_or(original_object);
 
-            if let Some(movie_clip) = movie_clip
-                && movie_clip.is_root()
-                && movie_clip.avm1_unload_is_pending()
-            {
-                defer_form_data_after_unload(uc, movie_clip.into(), body, response_encoding);
-                return Ok(());
-            }
-
             apply_form_data_to_object(uc, that, &body, response_encoding)
         })
     })
-}
-
-fn defer_form_data_after_unload<'gc>(
-    uc: &mut UpdateContext<'gc>,
-    display_object: DisplayObject<'gc>,
-    body: Vec<u8>,
-    response_encoding: Option<&'static Encoding>,
-) {
-    uc.post_frame_callbacks.push(PostFrameCallback {
-        callback: Box::new(move |uc, display_object| {
-            let Some(movie_clip) = display_object.as_movie_clip() else {
-                return;
-            };
-
-            // The root unload future runs after the current Player tick. If it
-            // has not published the replacement AVM1 object yet, check again
-            // after the next tick's action queue has run.
-            if movie_clip.avm1_unload_is_pending() {
-                defer_form_data_after_unload(uc, display_object, body, response_encoding);
-                return;
-            }
-
-            let that = movie_clip.object1_or_bare(uc.gc());
-            if let Err(error) = apply_form_data_to_object(uc, that, &body, response_encoding) {
-                tracing::error!("Error applying variables after unloadMovie: {error:?}");
-            }
-        }),
-        data: display_object,
-    });
 }
 
 fn apply_form_data_to_object<'gc>(
