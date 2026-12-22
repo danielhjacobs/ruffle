@@ -1,0 +1,95 @@
+name: Validate unloadMovie commit history
+# Trigger the commit-by-commit validator from a fork-only PR as well.
+
+on:
+  pull_request:
+    branches:
+      - validate/unload-sequential-upstream
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Lints and full tests for each commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      FEATURES: lzma,jpegxr,imgtests,freetype
+      TEST_OPTS: --workspace --locked --no-fail-fast -j 4
+      CARGO_INCREMENTAL: '1'
+      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt install -y $(cat .github/linux-dependencies.txt)
+
+      - name: Install cargo nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - name: Install panache
+        uses: taiki-e/install-action@v2
+        with:
+          tool: panache@3.20.0
+
+      - name: Validate every commit independently
+        shell: bash
+        env:
+          RUFFLE_TEST_OPTS: "--compile-mode=compile-and-verify"
+        run: |
+          set -euo pipefail
+          commits=(
+            b0b6f5a9118dc5d062ca5dc86eda8551a1bbc96f
+            3d97623ef555e73b46a7afe5c31cee9820670439
+            87642ef38b6bf256ad149c9e5b5268e51dbb38f1
+            049865127bd786810fd866cf1ee195a9bedd8a6e
+            c21610467df33abd91db5a37680af9589e131c89
+            9696a83e12edb3513280104d059e9b226eb5a272
+            6fe8ba6761cf04354d3ba4b6e9a84ae2983da1ed
+            f28667418d94f7e71596a9e5c1d963abde3207a7
+            fa9fb2268cc86263153a37463b0f31c9b9a0ea01
+            7624226cf406c81f722add36aa021c0c51edddd7
+          )
+
+          for sha in "${commits[@]}"; do
+            echo "::group::Validate commit ${sha}"
+            git checkout --detach "${sha}"
+
+            cargo fmt --all -- --check
+            cargo clippy --all --all-features --tests -- -D warnings
+            cargo clippy --all --all-features -- -D warnings
+            RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+
+            cargo nextest run --profile ci --cargo-profile ci ${TEST_OPTS} --features ${FEATURES}
+            cargo test --doc --profile ci ${TEST_OPTS} --features ${FEATURES}
+
+            (
+              cd web/packages/core
+              RUSTFLAGS='-D warnings --cfg=web_sys_unstable_apis --cfg=getrandom_backend="wasm_js" -Aunknown_lints -C target-feature=+bulk-memory,+simd128,+nontrapping-fptoint,+sign-ext,+reference-types' \
+                cargo build --locked --target wasm32-unknown-unknown --profile web-wasm-extensions --all-features
+            )
+            echo "::endgroup::"
+          done
+
+      - name: Check fuzz formatting and clippy
+        shell: bash
+        run: |
+          cd fuzz
+          cargo fmt --all -- --check
+          cargo clippy --all -- -D warnings
+
+      - name: Check Markdown formatting
+        run: panache format --check .
