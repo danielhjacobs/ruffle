@@ -1,4 +1,4 @@
-stop();
+trace("moviecliploader unload test started");
 
 var target = this.createEmptyMovieClip("target", 1);
 var loader = new MovieClipLoader();
@@ -25,3 +25,4 @@ listener.onLoadInit = function(clip) {
 
 loader.addListener(listener);
 loader.loadClip("child.swf", target);
+stop();
