@@ -2276,21 +2276,34 @@ impl Player {
                 }
 
                 // Reconstruct and publish fresh AVM1 state during unloadMovie.
-                ActionType::ConstructAvm1UnloadedMovieClip { movie } => {
+                ActionType::ConstructAvm1UnloadedMovieClip { movie, generation } => {
                     if let Some(clip) = action.clip.as_movie_clip() {
-                        clip.construct_avm1_unloaded_movie(context, movie);
+                        clip.construct_avm1_unloaded_movie(context, movie, generation);
                     }
                 }
 
-                ActionType::FinishAvm1Unload { movie, object } => {
+                ActionType::FinishAvm1Unload {
+                    movie,
+                    object,
+                    generation,
+                } => {
                     if let Some(clip) = action.clip.as_movie_clip() {
-                        clip.finish_avm1_unload(context, movie, object);
+                        clip.finish_avm1_unload(context, movie, object, generation);
                     }
                 }
 
-                ActionType::PerformAvm1UnloadMovie => {
+                ActionType::PerformAvm1UnloadMovie {
+                    generation,
+                    target,
+                    resolver_base_clip,
+                } => {
                     if let Some(clip) = action.clip.as_movie_clip() {
-                        clip.perform_avm1_unload_movie(context);
+                        clip.perform_avm1_unload_movie(
+                            context,
+                            generation,
+                            target,
+                            resolver_base_clip,
+                        );
                     }
                 }
 
