@@ -53,16 +53,16 @@ jobs:
         run: |
           set -euo pipefail
           commits=(
-            b0b6f5a9118dc5d062ca5dc86eda8551a1bbc96f
-            3d97623ef555e73b46a7afe5c31cee9820670439
-            87642ef38b6bf256ad149c9e5b5268e51dbb38f1
-            049865127bd786810fd866cf1ee195a9bedd8a6e
-            c21610467df33abd91db5a37680af9589e131c89
-            9696a83e12edb3513280104d059e9b226eb5a272
-            69a292924fb18f60bf5312c5fbc1a229f02370aa
-            9c35fd0857faa4d1487fdbf10624e6dc78068a94
-            a104007a8c82a1e8163bac7f35ce15d6848e0279
-            7f3e02d03965229c60153d4461213bef25b94d6d
+            4da208d3a88e1919169e56e8b8514b003566433b
+            3d69aaa5b5761d3e92e38f977dba8bd0ad088444
+            6cab316dce171c2ffeb7c8ce984733b5ffc73293
+            0a06a9be3e04395d9dcfbebd33f565aa6cc91dbc
+            c42cb7348d189698f8445a7efac3e5ee4af8fbd9
+            caa2f2d97772aba290eeffe670bdbd5d38d62aac
+            2b4fac981846811f99033f06df099ba923f98404
+            fff0d82c70da0a6890afe9c8475d8cba1a025ad5
+            dbe8d84bf34357ed69ee07261cf0e22d912d8744
+            e45aabb9d12429aa3f24393d891b080c982c8bc1
           )
 
           for sha in "${commits[@]}"; do
