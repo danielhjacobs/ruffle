@@ -1,0 +1,4 @@
+construct event sees undefined
+placed label: default
+placed def: d
+MOVIECLIP_CONSTRUCT_EVENT_ORDER_COMPLETE
