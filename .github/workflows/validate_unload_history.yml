@@ -54,15 +54,15 @@ jobs:
         run: |
           set -euo pipefail
           commits=(
-            4da208d3a88e1919169e56e8b8514b003566433b
-            3d69aaa5b5761d3e92e38f977dba8bd0ad088444
-            6cab316dce171c2ffeb7c8ce984733b5ffc73293
-            0a06a9be3e04395d9dcfbebd33f565aa6cc91dbc
-            c42cb7348d189698f8445a7efac3e5ee4af8fbd9
-            caa2f2d97772aba290eeffe670bdbd5d38d62aac
-            2b4fac981846811f99033f06df099ba923f98404
-            fff0d82c70da0a6890afe9c8475d8cba1a025ad5
-            dbe8d84bf34357ed69ee07261cf0e22d912d8744
+            45b1be2b0b6d9d07312745c063418d6db37b04f8
+            ebc500430e3bb7a211de467450394a8f27284ff8
+            1ec78911c3f626e9f57fbae37d5dc917322382e2
+            6550a25b998c7f72553801424f8c54f3bbe80586
+            2ac0bca28c4f1e2e2afef6c9a2a75ec821d57944
+            1d90ac0e6811a3e57108bca146c02af5e7ba85db
+            461d809668e4553c1b336dd61f0d8aa80189886c
+            9090bebfad77f668f99a156be28a0c22a60a33c6
+            d38c743fce9826e7e5f8bbe8c61026912af54d90
           )
           commits+=( "${PR_HEAD_SHA}" )
 
