@@ -11,6 +11,24 @@ on:
         description: Optional literal string that must appear in the test's output.txt after Flash Player runs
         required: false
         default: ""
+      checkout_ref:
+        description: Optional Git ref to compile and run instead of the triggering ref
+        required: false
+        type: string
+      artifact_suffix:
+        description: Unique suffix for this test's workflow artifact
+        required: false
+        type: string
+        type: string
+      checkout_ref:
+        description: Optional Git ref to compile and run instead of the triggering ref
+        required: false
+        default: ""
+        type: string
+      artifact_suffix:
+        description: Unique suffix for this test's workflow artifact
+        required: false
+        default: ""
         type: string
   workflow_call:
     inputs:
@@ -35,6 +53,8 @@ jobs:
       FEATURES: lzma,jpegxr,imgtests,freetype
       TEST_PATH: ${{ inputs.test_path }}
       FLASH_COMPLETION_MARKER: ${{ inputs.flash_completion_marker }}
+      CHECKOUT_REF: ${{ inputs.checkout_ref }}
+      ARTIFACT_SUFFIX: ${{ inputs.artifact_suffix }}
       RESULT_DIR: target/flash-player-conformance
       XDG_RUNTIME_DIR: ""
       CARGO_INCREMENTAL: "1"
@@ -42,6 +62,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.checkout_ref || github.ref }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -245,7 +267,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: flash-player-conformance-${{ github.run_id }}
+          name: flash-player-conformance-${{ github.run_id }}-${{ inputs.artifact_suffix || inputs.test_path }}
           path: target/flash-player-conformance/
           if-no-files-found: warn
           retention-days: 14
