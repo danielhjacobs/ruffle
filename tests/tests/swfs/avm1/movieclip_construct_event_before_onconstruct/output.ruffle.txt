@@ -1,0 +1,4 @@
+construct event sees undefined
+placed label: param
+placed def: undefined
+MOVIECLIP_CONSTRUCT_EVENT_ORDER_COMPLETE
