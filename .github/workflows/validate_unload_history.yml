@@ -50,21 +50,20 @@ jobs:
         shell: bash
         env:
           RUFFLE_TEST_OPTS: "--compile-mode=compile-and-verify"
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          commits=(
-            f742e8b92435fdb16ed847f588eacbe503d7804b
-            51e86663b98be14198d34e7b605403e69da06dca
-            3ec12c7e616b0208b621a281d995673a5e89bb35
-            f11ebdc858c8ebce6633e1eb72f1f0879160b234
-            adc8abb5830bde6fed8f3af76025669b848bf572
-            d25f2d4783d458d9def01df5e72efcc202dd5df9
-            a162fdd57d1a4baa1f450efa429defed4bd652cf
-            966cfe95ba8f7be656b55cc36b1fdae0b41f012f
-            8819463490b9d7088602ab13b6dae0059e43c691
-          )
-          commits+=( "${PR_HEAD_SHA}" )
+          git merge-base --is-ancestor "${PR_BASE_SHA}" "${PR_HEAD_SHA}"
+          mapfile -t commits < <(git rev-list --reverse "${PR_BASE_SHA}..${PR_HEAD_SHA}")
+
+          if [[ "${#commits[@]}" -ne 10 ]]; then
+            echo "::error::Expected exactly 10 PR commits, found ${#commits[@]}"
+            exit 1
+          fi
+
+          printf 'Validating commits in PR order:\n'
+          printf '  %s\n' "${commits[@]}"
 
           for sha in "${commits[@]}"; do
             echo "::group::Validate commit ${sha}"
