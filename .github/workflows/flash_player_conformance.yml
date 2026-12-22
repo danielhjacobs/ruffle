@@ -269,7 +269,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: flash-player-conformance-${{ github.run_id }}-${{ inputs.artifact_suffix || 'test' }}
+          name: flash-player-conformance-${{ github.run_id }}-${{ inputs.artifact_suffix || inputs.test_path }}
           path: target/flash-player-conformance/
           if-no-files-found: warn
           retention-days: 14
