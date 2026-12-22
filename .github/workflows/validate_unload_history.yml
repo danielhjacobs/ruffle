@@ -94,3 +94,28 @@ jobs:
 
       - name: Check Markdown formatting
         run: panache format --check .
+
+  conformance:
+    name: Flash Player conformance for review regressions
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - test_path: avm1/moviecliploader_unload_during_load_start
+            marker: MOVIECLIPLOADER_UNLOAD_IN_LOAD_START_COMPLETE
+            artifact_suffix: loader-unload-start
+          - test_path: avm1/movieclip_construct_event_before_onconstruct
+            marker: MOVIECLIP_CONSTRUCT_EVENT_ORDER_COMPLETE
+            artifact_suffix: construct-event-order
+          - test_path: avm1/unload_movie_sibling_state
+            marker: UNLOAD_MOVIE_SIBLING_STATE_COMPLETE
+            artifact_suffix: sibling-state
+          - test_path: avm1/unload_movie_rename_target_path
+            marker: UNLOAD_MOVIE_RENAME_TARGET_PATH_COMPLETE
+            artifact_suffix: rename-target-path
+    uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@flash-player-conformance
+    with:
+      test_path: ${{ matrix.test_path }}
+      flash_completion_marker: ${{ matrix.marker }}
+      checkout_ref: bee652b72da1ed3fafff29f9c2386399e00abbd6
+      artifact_suffix: ${{ matrix.artifact_suffix }}
