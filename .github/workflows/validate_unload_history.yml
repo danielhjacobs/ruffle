@@ -3,6 +3,7 @@ name: Validate unloadMovie commit history
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
     branches:
       - validate/unload-sequential-upstream
 
