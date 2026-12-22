@@ -11,14 +11,6 @@ on:
         description: Optional literal string that must appear in the test's output.txt after Flash Player runs
         required: false
         default: ""
-      checkout_ref:
-        description: Optional Git ref to compile and run instead of the triggering ref
-        required: false
-        type: string
-      artifact_suffix:
-        description: Unique suffix for this test's workflow artifact
-        required: false
-        type: string
         type: string
       checkout_ref:
         description: Optional Git ref to compile and run instead of the triggering ref
@@ -38,6 +30,16 @@ on:
         type: string
       flash_completion_marker:
         description: Optional literal string that must appear in the test's output.txt after Flash Player runs
+        required: false
+        default: ""
+        type: string
+      checkout_ref:
+        description: Optional Git ref to compile and run instead of the triggering ref
+        required: false
+        default: ""
+        type: string
+      artifact_suffix:
+        description: Unique suffix for this test's workflow artifact
         required: false
         default: ""
         type: string
