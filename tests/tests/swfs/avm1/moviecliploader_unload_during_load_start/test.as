@@ -23,6 +23,11 @@ listener.onLoadInit = function(clip) {
     trace("MOVIECLIPLOADER_UNLOAD_IN_LOAD_START_COMPLETE");
 };
 
+listener.onLoadError = function(clip, errorCode, httpStatus) {
+    trace("error " + errorCode + " " + httpStatus);
+};
+
 loader.addListener(listener);
 loader.loadClip("child.swf", target);
+trace("loadClip returned");
 stop();
