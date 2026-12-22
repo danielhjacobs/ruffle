@@ -6,7 +6,6 @@ target = "test.swf"
 scripts = ["test.as"]
 swf_version = 8
 frame_rate = 12.0
-use_network = true
 
 [[compilers]]
 type = "Rascal"
