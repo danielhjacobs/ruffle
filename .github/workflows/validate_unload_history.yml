@@ -99,6 +99,7 @@ jobs:
     name: Flash Player conformance for review regressions
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - test_path: avm1/moviecliploader_unload_during_load_start
