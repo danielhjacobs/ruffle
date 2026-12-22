@@ -50,6 +50,7 @@ jobs:
         shell: bash
         env:
           RUFFLE_TEST_OPTS: "--compile-mode=compile-and-verify"
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           commits=(
@@ -62,8 +63,8 @@ jobs:
             2b4fac981846811f99033f06df099ba923f98404
             fff0d82c70da0a6890afe9c8475d8cba1a025ad5
             dbe8d84bf34357ed69ee07261cf0e22d912d8744
-            e45aabb9d12429aa3f24393d891b080c982c8bc1
           )
+          commits+=( "${PR_HEAD_SHA}" )
 
           for sha in "${commits[@]}"; do
             echo "::group::Validate commit ${sha}"
