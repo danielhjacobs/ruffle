@@ -21,6 +21,7 @@ listener.onLoadComplete = function(clip, httpStatus) {
 listener.onLoadInit = function(clip) {
     trace("init");
     trace("MOVIECLIPLOADER_UNLOAD_IN_LOAD_START_COMPLETE");
+    fscommand("quit");
 };
 
 listener.onLoadError = function(clip, errorCode, httpStatus) {
