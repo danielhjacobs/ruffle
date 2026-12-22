@@ -1,6 +1,6 @@
 onUnload A
 renamed original exists=true
-renamed original mark=A
+renamed original mark=undefined
 replacement exists=true
-replacement mark=A
+replacement mark=C
 UNLOAD_MOVIE_RENAME_TARGET_PATH_COMPLETE

@@ -1,4 +1,4 @@
-construct event sees undefined
+construct event sees d
 placed label: param
-placed def: undefined
+placed def: d
 MOVIECLIP_CONSTRUCT_EVENT_ORDER_COMPLETE
