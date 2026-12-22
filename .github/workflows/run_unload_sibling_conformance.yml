@@ -1,0 +1,18 @@
+name: Run regenerated unload sibling-state conformance
+
+on:
+  push:
+    branches:
+      - trigger-unload-sibling-conformance-20261222
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@flash-player-conformance
+    with:
+      test_path: avm1/unload_movie_sibling_state
+      flash_completion_marker: UNLOAD_MOVIE_SIBLING_STATE_COMPLETE
+      checkout_ref: 45b1be2b0b6d9d07312745c063418d6db37b04f8
+      artifact_suffix: regenerated-binary
