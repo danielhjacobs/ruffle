@@ -1,4 +1,4 @@
-stop();
+trace("sibling unload test started");
 
 var a = this.createEmptyMovieClip("a", 1);
 a.mark = "A";
@@ -15,8 +15,9 @@ b.onUnload = function() {
 };
 
 a.unloadMovie();
+trace("a unloadMovie returned");
 b.unloadMovie();
-trace("unloadMovie calls returned");
+trace("b unloadMovie returned");
 
 var frames = 0;
 this.onEnterFrame = function() {
@@ -27,3 +28,5 @@ this.onEnterFrame = function() {
         delete this.onEnterFrame;
     }
 };
+
+stop();
