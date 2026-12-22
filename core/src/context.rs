@@ -523,8 +523,6 @@ pub enum ActionPriority {
     Construct,
     /// Normal frame/event actions, method calls and listener notifications.
     Default,
-    /// Publish reconstructed MovieClip state before the next deferred unload.
-    FinishUnload,
     /// Deferred unloadMovie operations. Run after all other queued actions.
     Unload,
 }
@@ -732,6 +730,9 @@ pub enum ActionType<'gc> {
         events: Vec<SwfSlice>,
     },
 
+    /// Call onConstruct after a timeline clip's construct event handlers.
+    CallOnConstruct,
+
     /// Construct fresh AVM1 state before the old unload handlers run.
     ConstructAvm1UnloadedMovieClip {
         movie: SwfMovie<'gc>,
@@ -752,6 +753,9 @@ pub enum ActionType<'gc> {
         resolver_base_clip: DisplayObject<'gc>,
     },
 
+    /// Clear the per-script-state unload event guard after delayed removal.
+    ClearAvm1UnloadEvent,
+
     /// An event handler method, e.g. `onEnterFrame`.
     Method {
         object: Avm1Object<'gc>,
@@ -771,11 +775,10 @@ impl ActionType<'_> {
     fn priority(&self) -> ActionPriority {
         match self {
             ActionType::Initialize { .. } => ActionPriority::Initialize,
-            ActionType::Construct { .. } | ActionType::ConstructAvm1UnloadedMovieClip { .. } => {
-                ActionPriority::Construct
-            }
+            ActionType::Construct { .. }
+            | ActionType::CallOnConstruct
+            | ActionType::ConstructAvm1UnloadedMovieClip { .. } => ActionPriority::Construct,
             ActionType::PerformAvm1UnloadMovie { .. } => ActionPriority::Unload,
-            ActionType::FinishAvm1Unload { .. } => ActionPriority::FinishUnload,
             _ => ActionPriority::Default,
         }
     }
@@ -802,6 +805,7 @@ impl fmt::Debug for ActionType<'_> {
                 .field("constructor", constructor)
                 .field("events", events)
                 .finish(),
+            ActionType::CallOnConstruct => f.write_str("ActionType::CallOnConstruct"),
             ActionType::ConstructAvm1UnloadedMovieClip { .. } => {
                 f.write_str("ActionType::ConstructAvm1UnloadedMovieClip")
             }
@@ -809,6 +813,7 @@ impl fmt::Debug for ActionType<'_> {
             ActionType::PerformAvm1UnloadMovie { .. } => {
                 f.write_str("ActionType::PerformAvm1UnloadMovie")
             }
+            ActionType::ClearAvm1UnloadEvent => f.write_str("ActionType::ClearAvm1UnloadEvent"),
             ActionType::Method { object, name, args } => f
                 .debug_struct("ActionType::Method")
                 .field("object", object)

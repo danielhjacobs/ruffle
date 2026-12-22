@@ -2215,12 +2215,6 @@ impl Player {
                         ActivationIdentifier::root("[Construct]"),
                         action.clip,
                     );
-                    let previous_unload_target = action.is_unload.then(|| {
-                        activation
-                            .context
-                            .avm1
-                            .replace_unload_target(Some(action.clip))
-                    });
                     // TODO(moulins): should this use `Object::prototype`?
                     if let Ok(prototype) = constructor.get(istr!("prototype"), &mut activation)
                         && let Some(object) = action.clip.object1()
@@ -2241,12 +2235,6 @@ impl Player {
 
                         let _ = constructor.construct_on_existing(&mut activation, object, &[]);
                     }
-                    if let Some(previous_unload_target) = previous_unload_target {
-                        activation
-                            .context
-                            .avm1
-                            .replace_unload_target(previous_unload_target);
-                    }
                 }
                 // Run constructor events without changing the prototype.
                 ActionType::Construct {
@@ -2258,9 +2246,14 @@ impl Player {
                             action.clip,
                             "[Construct]",
                             event,
-                            action.is_unload,
+                            false,
                             context,
                         );
+                    }
+                }
+                ActionType::CallOnConstruct => {
+                    if let Some(clip) = action.clip.as_movie_clip() {
+                        clip.call_on_construct_handler(context);
                     }
                 }
                 // Event handler method call (e.g. onEnterFrame).
@@ -2304,6 +2297,12 @@ impl Player {
                             target,
                             resolver_base_clip,
                         );
+                    }
+                }
+
+                ActionType::ClearAvm1UnloadEvent => {
+                    if let Some(clip) = action.clip.as_movie_clip() {
+                        clip.reset_avm1_unload_event();
                     }
                 }
 

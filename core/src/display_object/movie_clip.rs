@@ -37,8 +37,8 @@ use crate::font::{Font, FontType};
 use crate::frame_lifecycle::{FramePhase, run_inner_goto_frame};
 use crate::library::MovieLibrary;
 use crate::limits::ExecutionLimit;
+use crate::loader::ContentType;
 use crate::loader::LoadManager;
-use crate::loader::{self, ContentType};
 use crate::streams::NetStream;
 use crate::string::{AvmString, SwfStrExt as _, WStr, WString};
 use crate::tag_utils::{self, ControlFlow, Error, SwfMovie, SwfMovieData, SwfSlice, SwfStream};
@@ -1651,11 +1651,6 @@ impl<'gc> MovieClip<'gc> {
 
                     // Run first frame.
                     child.post_instantiation(context, None, Instantiator::Movie, false);
-                    if !movie.is_action_script_3()
-                        && let Some(clip) = child.as_movie_clip()
-                    {
-                        clip.call_on_construct_handler(context);
-                    }
                     child.enter_frame(context);
                     // In AVM1, children are added in `run_frame` so this is necessary.
                     // In AVM2 we add them in `construct_frame` so calling this causes
@@ -1664,6 +1659,11 @@ impl<'gc> MovieClip<'gc> {
                         && !movie.is_action_script_3()
                     {
                         child.run_frame_avm1(context);
+                        context.action_queue.queue_action(
+                            child.into(),
+                            ActionType::CallOnConstruct,
+                            false,
+                        );
                     }
                 }
 
@@ -1918,7 +1918,27 @@ impl<'gc> MovieClip<'gc> {
                 // If the ID is 0, we are modifying a previous child. Otherwise, we're replacing it.
                 // If it's a rewind, we removed any dead children above, so we always
                 // modify the previous child.
-                (_, Some(prev_child), true) | (PlaceObjectAction::Modify, Some(prev_child), _) => {
+                (_, Some(prev_child), true) => {
+                    prev_child.apply_place_object(context, &params.place_object);
+
+                    // A clip removed by an intermediate frame can survive a
+                    // rewind because the final placement puts it back at the
+                    // same depth. Reactivate it and fire onLoad again, as if
+                    // the playhead had advanced to that placement normally.
+                    if !clip.movie().is_action_script_3()
+                        && (prev_child.avm1_removed() || prev_child.avm1_pending_removal())
+                    {
+                        prev_child.set_avm1_removed(false);
+                        prev_child.set_avm1_pending_removal(false);
+                        clip.raw_container_mut(context.gc())
+                            .update_pending_removals();
+
+                        if let Some(movie_clip) = prev_child.as_movie_clip() {
+                            movie_clip.event_dispatch(context, ClipEvent::Load);
+                        }
+                    }
+                }
+                (PlaceObjectAction::Modify, Some(prev_child), _) => {
                     prev_child.apply_place_object(context, &params.place_object);
                 }
                 (PlaceObjectAction::Replace(id), Some(prev_child), _) => {
@@ -2510,6 +2530,8 @@ impl<'gc> MovieClip<'gc> {
 
     /// This unloads the MovieClip.
     ///
+    /// Queue the unloaded state transition after the other actions already scheduled
+    /// for the current frame.
     /// This means that one frame after this method has been called, avm1_unload and
     /// transform_to_unloaded_state get called and the MovieClip enters the unloaded
     /// state in which some attributes have certain values.
@@ -2598,44 +2620,19 @@ impl<'gc> MovieClip<'gc> {
             return;
         }
 
+        // A removal in the meantime takes precedence over the requested unload.
+        // Otherwise the unload would replace the clip before delayed removal can
+        // finish, leaving it behind in the display list.
         if self.avm1_removed() || self.avm1_pending_removal() {
             self.cancel_avm1_unload_movie();
             return;
         }
 
-        if self.is_root() {
-            let player = context.player_handle();
-            let mc = MovieClipHandle::stash(context, self);
-            let future = Box::pin(async move {
-                player
-                    .lock()
-                    .unwrap()
-                    .update(|uc| -> Result<(), loader::Error> {
-                        let mc = mc.fetch(uc);
-
-                        // A replacement load or newer unload supersedes this
-                        // deferred root unload.
-                        if mc.0.avm1_unload_generation.get() == generation
-                            && mc.0.avm1_unload_state.get().is_pending()
-                        {
-                            mc.avm1_unload(uc, true);
-                            mc.transform_to_unloaded_state(uc, generation);
-                        }
-
-                        Ok(())
-                    })?;
-                Ok(())
-            });
-
-            context.navigator.spawn_future(future);
-        } else {
-            self.avm1_unload(context, true);
-            self.transform_to_unloaded_state(context, generation);
-        }
+        self.avm1_unload(context, true);
+        self.transform_to_unloaded_state(context, generation);
     }
 
-    /// Reset the per-script-state unload-event guard after a load has handled
-    /// the previous script object's queued unload callback.
+    /// Reset the unload-event guard when a removed MovieClip is attached again.
     pub(crate) fn reset_avm1_unload_event(self) {
         self.0.avm1_unload_event_dispatched.set(false);
     }
@@ -3341,8 +3338,15 @@ impl<'gc> MovieClip<'gc> {
                     );
                 }
             }
-        }
 
+            if event == ClipEvent::Unload && is_delayed_removal {
+                context.action_queue.queue_action(
+                    self.into(),
+                    ActionType::ClearAvm1UnloadEvent,
+                    true,
+                );
+            }
+        }
         handled
     }
 }
