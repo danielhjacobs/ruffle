@@ -1,0 +1,32 @@
+name: Regenerate unload sibling-state test SWF
+
+on:
+  push:
+    branches:
+      - tools/regenerate-unload-sibling-swf
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+
+      - name: Compile test SWF from source
+        run: cargo testutils compile avm1/unload_movie_sibling_state
+
+      - name: Upload regenerated SWF
+        uses: actions/upload-artifact@v7
+        with:
+          name: regenerated-unload-movie-sibling-state-swf
+          path: tests/tests/swfs/avm1/unload_movie_sibling_state/test.swf
+          if-no-files-found: error
+          retention-days: 3
