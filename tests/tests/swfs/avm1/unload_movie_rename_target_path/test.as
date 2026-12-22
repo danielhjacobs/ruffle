@@ -23,6 +23,7 @@ this.onEnterFrame = function() {
 
     if (frames == 4) {
         trace("UNLOAD_MOVIE_RENAME_TARGET_PATH_COMPLETE");
+        fscommand("quit");
         delete this.onEnterFrame;
     }
 };
