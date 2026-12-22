@@ -61,8 +61,8 @@ jobs:
             9696a83e12edb3513280104d059e9b226eb5a272
             69a292924fb18f60bf5312c5fbc1a229f02370aa
             9c35fd0857faa4d1487fdbf10624e6dc78068a94
-            096de34278dfe0e5a278ee500431ea33bbd005ff
-            95e301d77c76a0ca76ae03aff7a3f2b9430707e5
+            a104007a8c82a1e8163bac7f35ce15d6848e0279
+            7f3e02d03965229c60153d4461213bef25b94d6d
           )
 
           for sha in "${commits[@]}"; do
