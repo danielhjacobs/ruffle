@@ -117,5 +117,5 @@ jobs:
     with:
       test_path: ${{ matrix.test_path }}
       flash_completion_marker: ${{ matrix.marker }}
-      checkout_ref: 7ed3f16f4fe7a09d245456b1a0115267a3e303ae
+      checkout_ref: 2ff90847a4058edc9b36bde679edf27cf2a10359
       artifact_suffix: ${{ matrix.artifact_suffix }}
