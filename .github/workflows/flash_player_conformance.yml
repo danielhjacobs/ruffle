@@ -120,6 +120,29 @@ jobs:
           set -euo pipefail
           rm -f "$TEST_DIR/output.ruffle.txt"
 
+      - name: Remove compiler targets before recompiling
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$TEST_DIR/test.toml" "$TEST_DIR" <<'PY'
+          import pathlib
+          import sys
+          import tomllib
+
+          config_path = pathlib.Path(sys.argv[1])
+          test_dir = pathlib.Path(sys.argv[2]).resolve()
+          config = tomllib.loads(config_path.read_text())
+          for compiler in config.get("compilers", []):
+              target = compiler.get("target")
+              if not target:
+                  continue
+              output = (test_dir / target).resolve()
+              if output == test_dir or test_dir not in output.parents:
+                  raise SystemExit(f"Compiler target escapes test directory: {target}")
+              if output.exists():
+                  output.unlink()
+          PY
+
       - name: Compile the SWF from its test sources
         shell: bash
         run: |
