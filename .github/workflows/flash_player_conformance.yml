@@ -306,6 +306,26 @@ jobs:
             cp .flash_players.toml "$RESULT_DIR/flash_players.toml"
           fi
 
+      - name: Commit generated test inputs and baselines to helper branch
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin "$TARGET_BRANCH"
+          git checkout -B "$TARGET_BRANCH" "origin/$TARGET_BRANCH"
+
+          if [[ -d "$RESULT_DIR/test" ]]; then
+            cp -a "$RESULT_DIR/test/." "$TEST_DIR/"
+            git add -- "$TEST_DIR"
+            if ! git diff --cached --quiet; then
+              git commit -m "test: refresh Flash baseline for $TEST_PATH [skip ci]"
+              git push origin "HEAD:$TARGET_BRANCH"
+            fi
+          fi
+
       - name: Upload test sources and player output
         if: always()
         uses: actions/upload-artifact@v7
