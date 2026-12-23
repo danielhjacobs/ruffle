@@ -1,3 +1,4 @@
+trace("rename target test started");
 stop();
 
 var orig = this.createEmptyMovieClip("a", 1);
@@ -15,7 +16,12 @@ c.onUnload = function() {
     trace("onUnload " + this.mark);
 };
 
+var checks = 0;
 var checkId = setInterval(function() {
+    if (++checks < 10) {
+        return;
+    }
+
     clearInterval(checkId);
 
     var renamed = _root.z;
@@ -27,4 +33,4 @@ var checkId = setInterval(function() {
     trace("replacement mark=" + (replacement != undefined ? replacement.mark : "missing"));
 
     trace("UNLOAD_MOVIE_RENAME_TARGET_PATH_COMPLETE");
-}, 500);
+}, 20);
