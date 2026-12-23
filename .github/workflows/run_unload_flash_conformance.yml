@@ -6,7 +6,7 @@ on:
       - validate/unload-conformance
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   conformance:
