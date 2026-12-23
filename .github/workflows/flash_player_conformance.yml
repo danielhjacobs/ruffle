@@ -55,7 +55,7 @@ on:
         type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test:
@@ -68,6 +68,7 @@ jobs:
       CHECKOUT_REF: ${{ inputs.checkout_ref }}
       ARTIFACT_SUFFIX: ${{ inputs.artifact_suffix }}
       REFRESH_RUFFLE_BASELINE: ${{ inputs.refresh_ruffle_baseline }}
+      TARGET_BRANCH: validate/unload-conformance
       RESULT_DIR: target/flash-player-conformance
       XDG_RUNTIME_DIR: ""
       CARGO_INCREMENTAL: "1"
@@ -311,6 +312,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
+          if [[ ! -f "$RESULT_DIR/test/output.txt" ]] ||
+             ! grep -Fq -- "$FLASH_COMPLETION_MARKER" "$RESULT_DIR/test/output.txt"; then
+            echo "Skipping helper-branch update because Flash did not produce the completion marker."
+            exit 0
+          fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
