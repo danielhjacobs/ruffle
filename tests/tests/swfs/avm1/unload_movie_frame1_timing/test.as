@@ -7,6 +7,7 @@ _root.onEnterFrame = function() {
     trace(x.tag);
 
     if (++n == 2) {
+        trace("UNLOAD_MOVIE_FRAME1_TIMING_COMPLETE");
         delete this.onEnterFrame;
     }
 };
