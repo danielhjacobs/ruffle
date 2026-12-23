@@ -1,13 +1,13 @@
 stop();
 
-var original = this.createEmptyMovieClip("a", 1);
-original.mark = "A";
-original.onUnload = function() {
+var orig = this.createEmptyMovieClip("a", 1);
+orig.mark = "A";
+orig.onUnload = function() {
     trace("onUnload " + this.mark);
 };
 
-original.unloadMovie();
-original._name = "z";
+orig.unloadMovie();
+orig._name = "z";
 
 var c = this.createEmptyMovieClip("a", 2);
 c.mark = "C";
