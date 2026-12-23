@@ -15,20 +15,16 @@ c.onUnload = function() {
     trace("onUnload " + this.mark);
 };
 
-var frames = 0;
-this.onEnterFrame = function() {
-    frames++;
+var checkId = setInterval(function() {
+    clearInterval(checkId);
 
-    if (frames == 4) {
-        var renamed = _root.z;
-        var replacement = _root.a;
+    var renamed = _root.z;
+    var replacement = _root.a;
 
-        trace("renamed original exists=" + (renamed != undefined));
-        trace("renamed original mark=" + (renamed != undefined ? renamed.mark : "missing"));
-        trace("replacement exists=" + (replacement != undefined));
-        trace("replacement mark=" + (replacement != undefined ? replacement.mark : "missing"));
+    trace("renamed original exists=" + (renamed != undefined));
+    trace("renamed original mark=" + (renamed != undefined ? renamed.mark : "missing"));
+    trace("replacement exists=" + (replacement != undefined));
+    trace("replacement mark=" + (replacement != undefined ? replacement.mark : "missing"));
 
-        trace("UNLOAD_MOVIE_RENAME_TARGET_PATH_COMPLETE");
-        delete this.onEnterFrame;
-    }
-};
+    trace("UNLOAD_MOVIE_RENAME_TARGET_PATH_COMPLETE");
+}, 500);
