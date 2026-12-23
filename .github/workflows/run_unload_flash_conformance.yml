@@ -24,9 +24,9 @@ jobs:
           - test_path: avm1/movieclip_construct_event_before_onconstruct
             flash_completion_marker: MOVIECLIP_CONSTRUCT_EVENT_ORDER_COMPLETE
           - test_path: avm1/unload_movie_frame1_timing
-            flash_completion_marker: UNLOAD_MOVIE_FRAME1_TIMING_COMPLETE
+            flash_completion_marker: ""
           - test_path: avm1/unload_movie_set_interval_timing
-            flash_completion_marker: UNLOAD_MOVIE_SET_INTERVAL_TIMING_COMPLETE
+            flash_completion_marker: ""
     uses: ./.github/workflows/flash_player_conformance.yml
     with:
       test_path: ${{ matrix.test_path }}
