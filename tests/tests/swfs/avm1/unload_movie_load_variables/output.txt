@@ -1,5 +1,4 @@
 loaded movie ready
-Warning: Not a known player download type, file:///home/runner/work/ruffle/ruffle/tests/tests/swfs/avm1/unload_movie_load_variables/variables.txt
 loaded variable after unload: hello
 
 LOAD_VARIABLES_COMPLETE
