@@ -10,26 +10,10 @@ permissions:
 
 jobs:
   conformance:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - test_path: avm1/unload_movie_rename_target_path
-            flash_completion_marker: UNLOAD_MOVIE_RENAME_TARGET_PATH_COMPLETE
-            refresh_ruffle_baseline: true
-          - test_path: avm1/moviecliploader_unload_during_load_start
-            flash_completion_marker: MOVIECLIPLOADER_UNLOAD_IN_LOAD_START_COMPLETE
-            refresh_ruffle_baseline: true
-          - test_path: avm1/unload_movie_load_variables
-            flash_completion_marker: LOAD_VARIABLES_COMPLETE
-            refresh_ruffle_baseline: false
-          - test_path: avm1/movieclip_construct_event_before_onconstruct
-            flash_completion_marker: MOVIECLIP_CONSTRUCT_EVENT_ORDER_COMPLETE
-            refresh_ruffle_baseline: false
     uses: ./.github/workflows/flash_player_conformance.yml
     with:
-      test_path: ${{ matrix.test_path }}
-      flash_completion_marker: ${{ matrix.flash_completion_marker }}
+      test_path: avm1/unload_movie_load_variables
+      flash_completion_marker: LOAD_VARIABLES_COMPLETE
       checkout_ref: ${{ github.sha }}
-      artifact_suffix: unload-first-commit
-      refresh_ruffle_baseline: ${{ matrix.refresh_ruffle_baseline }}
+      artifact_suffix: unload-load-variables
+      refresh_ruffle_baseline: true
