@@ -1,0 +1,25 @@
+name: Generate unloadMovie Flash and Ruffle baselines
+
+on:
+  push:
+    branches:
+      - validate/unload-conformance
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    strategy:
+      fail-fast: false
+      matrix:
+        test_path:
+          - avm1/unload_movie_rename_target_path
+          - avm1/moviecliploader_unload_during_load_start
+          - avm1/unload_movie_load_variables
+          - avm1/movieclip_construct_event_before_onconstruct
+    uses: ./.github/workflows/flash_player_conformance.yml
+    with:
+      test_path: ${{ matrix.test_path }}
+      checkout_ref: ${{ github.sha }}
+      artifact_suffix: unload-first-commit
