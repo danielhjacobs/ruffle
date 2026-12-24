@@ -30,7 +30,6 @@ _root.onEnterFrame = function() {
     trace("onEnterFrame " + framesAfterInterval + ": " + target.tag);
 
     if (framesAfterInterval == 2) {
-        trace("UNLOAD_MOVIE_SET_INTERVAL_TIMING_COMPLETE");
         delete this.onEnterFrame;
     }
 };
