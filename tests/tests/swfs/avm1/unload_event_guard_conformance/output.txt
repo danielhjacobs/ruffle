@@ -1,0 +1,9 @@
+FLASH_TRACE_SMOKE_START
+first unloadMovie
+frame 2 reached
+target onUnload 1
+first unload completed; rewinding
+FLASH_TRACE_SMOKE_START
+after rewind; target totalframes=0
+target onUnload 2
+UNLOAD_EVENT_GUARD_COMPLETE
