@@ -85,40 +85,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          run_ruffle() {
-            local log_file="$1"
-            set +e
-            cargo test --locked --profile ci --package tests --test tests \
-              --features "$FEATURES" \
-              -- "$TEST_PATH" --nocapture \
-              2>&1 | tee "$log_file"
-            local status=${PIPESTATUS[0]}
-            set -e
-            return "$status"
-          }
+          set +e
+          cargo test --locked --profile ci --package tests --test tests \
+            --features "$FEATURES" \
+            -- "$TEST_PATH" --nocapture \
+            2>&1 | tee "$RESULT_DIR/ruffle-run.log"
+          status=${PIPESTATUS[0]}
+          set -e
 
-          trace_generated_message="No trace to compare to! Saved actual trace as Ruffle-expected."
-          if run_ruffle "$RESULT_DIR/ruffle-baseline-generation.log"; then
-            echo "Ruffle run completed successfully."
-          else
-            status=$?
-            if ! grep -Fq "$trace_generated_message" "$RESULT_DIR/ruffle-baseline-generation.log"; then
-              echo "Ruffle failed without generating a trace baseline." >&2
-              exit "$status"
-            fi
+          if [[ "$status" -ne 0 ]]; then
+            echo "Pre-PR Ruffle did not match the Flash Player output." >&2
+            exit "$status"
           fi
 
-          RUFFLE_TRACE="$(find "$TEST_DIR" -type f -name '*.ruffle.txt' -print -quit)"
-          if [[ -z "$RUFFLE_TRACE" ]]; then
-            echo "Ruffle did not generate an output trace." >&2
-            exit 1
-          fi
-
-          cp "$RUFFLE_TRACE" "$RESULT_DIR/pre-pr-ruffle-output.txt"
-          if ! run_ruffle "$RESULT_DIR/ruffle-baseline-verification.log"; then
-            echo "The generated pre-PR Ruffle trace did not verify." >&2
-            exit 1
-          fi
+          # A passing trace comparison proves that the Ruffle output is
+          # identical to Flash Player's output.txt, so retain that verified
+          # trace as the pre-PR Ruffle result.
+          cp "$TEST_DIR/output.txt" "$RESULT_DIR/pre-pr-ruffle-output.txt"
+          echo "Pre-PR Ruffle output matches Flash Player output." | tee "$RESULT_DIR/ruffle-comparison.txt"
 
       - name: Collect test sources and generated output
         if: always()
