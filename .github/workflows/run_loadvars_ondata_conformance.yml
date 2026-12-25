@@ -1,0 +1,18 @@
+name: Run LoadVars onData unload timing conformance
+
+on:
+  push:
+    branches:
+      - conformance/loadvars-ondata-pr64-base
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    uses: ./.github/workflows/flash_player_conformance.yml
+    with:
+      test_path: avm1/unload_movie_loadvars_ondata_timing
+      flash_completion_marker: LOADVARS_ONDATA_UNLOAD_TIMING_COMPLETE
+      checkout_ref: conformance/loadvars-ondata-pr64-base
+      artifact_suffix: loadvars-ondata-pr64-base
