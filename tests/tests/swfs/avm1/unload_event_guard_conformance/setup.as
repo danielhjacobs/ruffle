@@ -6,19 +6,24 @@ if (_global.unloadGuardPhase == undefined) {
     _global.unloadGuardTicks = 0;
 }
 
-MovieClip.prototype.onUnload = function() {
-    if (this._name == "target") {
-        _global.unloadGuardCalls = _global.unloadGuardCalls + 1;
-        trace("target onUnload " + _global.unloadGuardCalls);
-    }
-};
+// Install onUnload only after the first unload and timeline rewind. The first
+// unload therefore dispatches with no handler, while the second must reach the
+// newly installed handler on the same reactivated clip.
+if (_global.unloadGuardPhase >= 2) {
+    MovieClip.prototype.onUnload = function() {
+        if (this._name == "target") {
+            _global.unloadGuardCalls = _global.unloadGuardCalls + 1;
+            trace("target onUnload " + _global.unloadGuardCalls);
+        }
+    };
+}
 
 this.onEnterFrame = function() {
     _global.unloadGuardTicks = _global.unloadGuardTicks + 1;
 
     if (_global.unloadGuardPhase == 0 && this._currentframe == 2) {
         _global.unloadGuardPhase = 1;
-        trace("first unloadMovie");
+        trace("first unloadMovie (no onUnload handler installed)");
         target.unloadMovie();
     } else if (_global.unloadGuardPhase == 1 && target._totalframes == 0) {
         _global.unloadGuardPhase = 2;
@@ -28,7 +33,7 @@ this.onEnterFrame = function() {
         _global.unloadGuardPhase = 3;
         trace("after rewind; target totalframes=" + target._totalframes);
         target.unloadMovie();
-    } else if (_global.unloadGuardPhase == 3 && _global.unloadGuardCalls >= 2) {
+    } else if (_global.unloadGuardPhase == 3 && _global.unloadGuardCalls >= 1) {
         _global.unloadGuardPhase = 4;
         trace("UNLOAD_EVENT_GUARD_COMPLETE");
         delete this.onEnterFrame;
