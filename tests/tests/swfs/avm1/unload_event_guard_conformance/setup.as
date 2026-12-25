@@ -1,37 +1,39 @@
-var phase = 0;
-var unloadCalls = 0;
-var ticks = 0;
+if (_global.unloadGuardPhase == undefined) {
+    _global.unloadGuardPhase = 0;
+    _global.unloadGuardCalls = 0;
+    _global.unloadGuardTicks = 0;
+}
 
 MovieClip.prototype.onUnload = function() {
     if (this._name == "target") {
-        unloadCalls++;
-        trace("target onUnload " + unloadCalls);
+        _global.unloadGuardCalls++;
+        trace("target onUnload " + _global.unloadGuardCalls);
     }
 };
 
 this.onEnterFrame = function() {
-    ticks++;
+    _global.unloadGuardTicks++;
 
-    if (phase == 0 && this._currentframe == 2) {
-        phase = 1;
+    if (_global.unloadGuardPhase == 0 && this._currentframe == 2) {
+        _global.unloadGuardPhase = 1;
         trace("first unloadMovie");
         target.unloadMovie();
-    } else if (phase == 1 && target._totalframes == 0) {
-        phase = 2;
+    } else if (_global.unloadGuardPhase == 1 && target._totalframes == 0) {
+        _global.unloadGuardPhase = 2;
         trace("first unload completed; rewinding");
         this.gotoAndStop(1);
-    } else if (phase == 2 && this._currentframe == 1) {
-        phase = 3;
+    } else if (_global.unloadGuardPhase == 2 && this._currentframe == 1) {
+        _global.unloadGuardPhase = 3;
         trace("after rewind; target totalframes=" + target._totalframes);
         target.unloadMovie();
-    } else if (phase == 3 && unloadCalls >= 2) {
-        phase = 4;
+    } else if (_global.unloadGuardPhase == 3 && _global.unloadGuardCalls >= 2) {
+        _global.unloadGuardPhase = 4;
         trace("UNLOAD_EVENT_GUARD_COMPLETE");
         fscommand("quit");
         delete this.onEnterFrame;
-    } else if (ticks == 15) {
-        trace("UNLOAD_EVENT_GUARD_UNEXPECTED unloadCalls=" + unloadCalls
-            + " phase=" + phase
+    } else if (_global.unloadGuardTicks == 15) {
+        trace("UNLOAD_EVENT_GUARD_UNEXPECTED unloadCalls=" + _global.unloadGuardCalls
+            + " phase=" + _global.unloadGuardPhase
             + " frame=" + this._currentframe
             + " target totalframes=" + target._totalframes);
         fscommand("quit");
