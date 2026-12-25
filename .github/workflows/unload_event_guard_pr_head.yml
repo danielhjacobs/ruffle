@@ -49,9 +49,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --location --retry 5 --retry-all-errors \\
-            https://fpdownload.macromedia.com/pub/flashplayer/updaters/32/flash_player_sa_linux_debug.x86_64.tar.gz \\
-            --output /tmp/flash-player-debugger.tar.gz
+          curl --fail --location --retry 5 --retry-all-errors https://fpdownload.macromedia.com/pub/flashplayer/updaters/32/flash_player_sa_linux_debug.x86_64.tar.gz --output /tmp/flash-player-debugger.tar.gz
           mkdir -p /tmp/flash-player-debugger
           tar -xzf /tmp/flash-player-debugger.tar.gz -C /tmp/flash-player-debugger
           FLASH_PLAYER="$(find /tmp/flash-player-debugger -type f -name flashplayerdebugger -print -quit)"
@@ -73,8 +71,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \\
-            2>&1 | tee "$RESULT_DIR/flash-run.log"
+          cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" 2>&1 | tee "$RESULT_DIR/flash-run.log"
           if grep -Fq "UNLOAD_EVENT_GUARD_COMPLETE" "$TEST_DIR/output.txt"; then
             echo "Flash Player reached the completion marker." | tee "$RESULT_DIR/flash-completion-check.txt"
           else
@@ -86,18 +83,13 @@ jobs:
         run: |
           set -euo pipefail
           set +e
-          cargo test --locked --profile ci --package tests --test tests \\
-            --features "$FEATURES" \\
-            -- "$TEST_PATH" --nocapture \\
-            2>&1 | tee "$RESULT_DIR/ruffle-run.log"
+          cargo test --locked --profile ci --package tests --test tests --features "$FEATURES" -- "$TEST_PATH" --nocapture 2>&1 | tee "$RESULT_DIR/ruffle-run.log"
           status=${PIPESTATUS[0]}
           set -e
-
           if [[ "$status" -ne 0 ]]; then
             echo "PR-head Ruffle did not match the Flash Player output." >&2
             exit "$status"
           fi
-
           cp "$TEST_DIR/output.txt" "$RESULT_DIR/pr-head-ruffle-output.txt"
           echo "PR-head Ruffle output matches Flash Player output." | tee "$RESULT_DIR/ruffle-comparison.txt"
 
