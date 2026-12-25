@@ -6,13 +6,13 @@ if (_global.unloadGuardPhase == undefined) {
 
 MovieClip.prototype.onUnload = function() {
     if (this._name == "target") {
-        _global.unloadGuardCalls++;
+        _global.unloadGuardCalls = _global.unloadGuardCalls + 1;
         trace("target onUnload " + _global.unloadGuardCalls);
     }
 };
 
 this.onEnterFrame = function() {
-    _global.unloadGuardTicks++;
+    _global.unloadGuardTicks = _global.unloadGuardTicks + 1;
 
     if (_global.unloadGuardPhase == 0 && this._currentframe == 2) {
         _global.unloadGuardPhase = 1;
