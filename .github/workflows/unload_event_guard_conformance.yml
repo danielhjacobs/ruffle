@@ -1,0 +1,140 @@
+name: Unload event guard conformance
+
+on:
+  push:
+    branches:
+      - validate/unload-event-guard-conformance
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Flash Player and pre-PR Ruffle conformance
+    runs-on: ubuntu-24.04
+    env:
+      FEATURES: lzma,jpegxr,imgtests,freetype
+      TEST_PATH: avm1/unload_event_guard_conformance
+      TEST_DIR: tests/tests/swfs/avm1/unload_event_guard_conformance
+      RESULT_DIR: target/flash-player-conformance
+      XDG_RUNTIME_DIR: ""
+      RUFFLE_TEST_OPTS: "--compile-mode=use-precompiled"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+          sudo apt-get install -y xvfb libgtk2.0-0t64 libnss3 libnspr4 libasound2t64 libxss1
+
+      - name: Cache Cargo output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "flash-player-conformance"
+
+      - name: Compile the SWF from its test sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULT_DIR"
+          printf '%s\n' "$TEST_PATH" > "$RESULT_DIR/test-path.txt"
+          cargo testutils compile "$TEST_PATH" 2>&1 | tee "$RESULT_DIR/compile.log"
+
+      - name: Install Flash Player 32 debugger
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 --retry-all-errors \
+            https://fpdownload.macromedia.com/pub/flashplayer/updaters/32/flash_player_sa_linux_debug.x86_64.tar.gz \
+            --output /tmp/flash-player-debugger.tar.gz
+          mkdir -p /tmp/flash-player-debugger
+          tar -xzf /tmp/flash-player-debugger.tar.gz -C /tmp/flash-player-debugger
+          FLASH_PLAYER="$(find /tmp/flash-player-debugger -type f -name flashplayerdebugger -print -quit)"
+          test -n "$FLASH_PLAYER"
+          chmod +x "$FLASH_PLAYER"
+          ldd "$FLASH_PLAYER" | tee "$RESULT_DIR/flash-player-ldd.txt"
+          if grep -q "not found" "$RESULT_DIR/flash-player-ldd.txt"; then
+            echo "Flash Player has unresolved shared-library dependencies" >&2
+            exit 1
+          fi
+          cat > .flash_players.toml <<EOF
+          [[players]]
+          version = 32
+          path = "$FLASH_PLAYER"
+          EOF
+          cp .flash_players.toml "$RESULT_DIR/flash_players.toml"
+
+      - name: Execute the test in Flash Player
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \
+            2>&1 | tee "$RESULT_DIR/flash-run.log"
+          grep -Fq "UNLOAD_EVENT_GUARD_COMPLETE" "$TEST_DIR/output.txt"
+
+      - name: Execute pre-PR Ruffle and capture its trace
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_ruffle() {
+            local log_file="$1"
+            set +e
+            cargo test --locked --profile ci --package tests --test tests \
+              --features "$FEATURES" \
+              -- "$TEST_PATH" --nocapture \
+              2>&1 | tee "$log_file"
+            local status=${PIPESTATUS[0]}
+            set -e
+            return "$status"
+          }
+
+          trace_generated_message="No trace to compare to! Saved actual trace as Ruffle-expected."
+          if run_ruffle "$RESULT_DIR/ruffle-baseline-generation.log"; then
+            echo "Ruffle run completed successfully."
+          else
+            status=$?
+            if ! grep -Fq "$trace_generated_message" "$RESULT_DIR/ruffle-baseline-generation.log"; then
+              echo "Ruffle failed without generating a trace baseline." >&2
+              exit "$status"
+            fi
+          fi
+
+          RUFFLE_TRACE="$(find "$TEST_DIR" -type f -name '*.ruffle.txt' -print -quit)"
+          if [[ -z "$RUFFLE_TRACE" ]]; then
+            echo "Ruffle did not generate an output trace." >&2
+            exit 1
+          fi
+
+          cp "$RUFFLE_TRACE" "$RESULT_DIR/pre-pr-ruffle-output.txt"
+          if ! run_ruffle "$RESULT_DIR/ruffle-baseline-verification.log"; then
+            echo "The generated pre-PR Ruffle trace did not verify." >&2
+            exit 1
+          fi
+
+      - name: Collect test sources and generated output
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULT_DIR"
+          if [[ -d "$TEST_DIR" ]]; then
+            mkdir -p "$RESULT_DIR/test"
+            cp -a "$TEST_DIR/." "$RESULT_DIR/test/"
+          fi
+          if [[ -f .flash_players.toml ]]; then
+            cp .flash_players.toml "$RESULT_DIR/flash_players.toml"
+          fi
+
+      - name: Upload SWF, test sources, and player output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unload-event-guard-conformance-${{ github.run_id }}
+          path: target/flash-player-conformance/
+          if-no-files-found: warn
+          retention-days: 14
