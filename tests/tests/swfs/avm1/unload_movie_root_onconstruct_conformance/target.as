@@ -1,3 +1,4 @@
+stop();
 trace("target level loaded");
 
 MovieClip.prototype.onConstruct = function() {
