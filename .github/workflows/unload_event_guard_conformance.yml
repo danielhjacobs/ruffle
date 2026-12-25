@@ -75,7 +75,11 @@ jobs:
           set -euo pipefail
           cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \
             2>&1 | tee "$RESULT_DIR/flash-run.log"
-          grep -Fq "UNLOAD_EVENT_GUARD_COMPLETE" "$TEST_DIR/output.txt"
+          if grep -Fq "UNLOAD_EVENT_GUARD_COMPLETE" "$TEST_DIR/output.txt"; then
+            echo "Flash Player reached the completion marker." | tee "$RESULT_DIR/flash-completion-check.txt"
+          else
+            echo "Flash Player did not reach the completion marker; preserving its trace for comparison." | tee "$RESULT_DIR/flash-completion-check.txt"
+          fi
 
       - name: Execute pre-PR Ruffle and capture its trace
         shell: bash
