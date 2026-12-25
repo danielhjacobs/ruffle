@@ -8,8 +8,6 @@ swf_version = 8
 frame_rate = 12.0
 
 [[compilers]]
-type = "Rascal"
+type = "Swfasm"
+source = "target.swfasm"
 target = "target.swf"
-scripts = ["target.as"]
-swf_version = 8
-frame_rate = 12.0
