@@ -1,0 +1,18 @@
+name: Main movie descendant onUnload conformance
+
+on:
+  push:
+    branches:
+      - conformance/unload-main-movie-child-onunload-20261225
+
+permissions:
+  contents: read
+
+jobs:
+  flash-player-conformance:
+    uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@flash-player-conformance
+    with:
+      test_path: avm1/unload_main_movie_child_onunload
+      flash_completion_marker: ROOT_LEVEL_CHILD_UNLOAD_COMPLETE
+      checkout_ref: ${{ github.sha }}
+      artifact_suffix: root-level-child-onunload
