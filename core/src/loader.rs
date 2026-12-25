@@ -729,7 +729,7 @@ impl<'gc> MovieLoader<'gc> {
 
                 if let Some(mc) = clip.as_movie_clip() {
                     if !mc.movie().is_action_script_3() {
-                        mc.avm1_unload(uc);
+                        mc.avm1_unload(uc, true);
 
                         // Clear deletable properties on the target before loading.
                         // Properties written during the subsequent onLoad events will persist.
@@ -903,7 +903,7 @@ impl<'gc> MovieLoader<'gc> {
 
         if let Some(mc) = clip.as_movie_clip() {
             if !mc.movie().is_action_script_3() {
-                mc.avm1_unload(uc);
+                mc.avm1_unload(uc, true);
             }
             mc.replace_with_movie(uc, None, false, None);
         }
@@ -1007,7 +1007,12 @@ pub fn load_form_into_object<'gc>(
 
         // Fire the load handler.
         player.lock().unwrap().update(|uc| {
-            let that = target_object.fetch(uc);
+            let original_target = target_object.fetch(uc);
+            let that = original_target
+                .as_display_object()
+                .and_then(|display_object| display_object.as_movie_clip())
+                .and_then(|movie_clip| movie_clip.object1())
+                .unwrap_or(original_target);
 
             let mut activation =
                 Activation::from_stub(uc, ActivationIdentifier::root("[Form Loader]"));
@@ -1639,6 +1644,7 @@ impl<'gc> MovieLoader<'gc> {
                         broadcaster,
                         istr!(uc, "broadcastMessage"),
                         &[istr!(uc, "onLoadStart").into(), clip.object1_or_undef()],
+                        false,
                         uc,
                     );
                 }
@@ -2059,6 +2065,7 @@ impl<'gc> MovieLoader<'gc> {
                             Value::from_usize_lossy(cur_len),
                             Value::from_usize_lossy(total_len),
                         ],
+                        false,
                         uc,
                     );
                 }
@@ -2221,6 +2228,7 @@ impl<'gc> MovieLoader<'gc> {
                             target_clip.object1_or_undef(),
                             status.into(),
                         ],
+                        false,
                         uc,
                     );
                 }
@@ -2295,6 +2303,7 @@ impl<'gc> MovieLoader<'gc> {
                             clip.object1_or_undef(),
                             error_message.into(),
                         ],
+                        false,
                         uc,
                     );
                 }
