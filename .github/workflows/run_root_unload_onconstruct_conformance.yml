@@ -15,5 +15,5 @@ jobs:
     with:
       test_path: avm1/unload_movie_root_onconstruct_conformance
       flash_completion_marker: ROOT_UNLOAD_ONCONSTRUCT_COMPLETE
-      checkout_ref: aeaccf5778448491bdfd0738ae6b3084da26f0e9
+      checkout_ref: 8fdf392abd5e0c03f29fb67922a577e330389688
       artifact_suffix: root-unload-onconstruct
