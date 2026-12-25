@@ -1,3 +1,5 @@
+trace("FLASH_TRACE_SMOKE_START");
+
 if (_global.unloadGuardPhase == undefined) {
     _global.unloadGuardPhase = 0;
     _global.unloadGuardCalls = 0;
@@ -29,14 +31,12 @@ this.onEnterFrame = function() {
     } else if (_global.unloadGuardPhase == 3 && _global.unloadGuardCalls >= 2) {
         _global.unloadGuardPhase = 4;
         trace("UNLOAD_EVENT_GUARD_COMPLETE");
-        fscommand("quit");
         delete this.onEnterFrame;
     } else if (_global.unloadGuardTicks == 15) {
         trace("UNLOAD_EVENT_GUARD_UNEXPECTED unloadCalls=" + _global.unloadGuardCalls
             + " phase=" + _global.unloadGuardPhase
             + " frame=" + this._currentframe
             + " target totalframes=" + target._totalframes);
-        fscommand("quit");
         delete this.onEnterFrame;
     }
 };
