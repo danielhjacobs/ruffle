@@ -1,4 +1,3 @@
-var clip = _root.attachMovie("clip", "clip", 1);
 var rootFrames = 0;
 
 _root.onEnterFrame = function() {
@@ -10,3 +9,6 @@ _root.onEnterFrame = function() {
         delete _root.onEnterFrame;
     }
 };
+
+var clip = _root.attachMovie("clip", "clip", 1);
+trace("clip attached: " + (clip != undefined));
