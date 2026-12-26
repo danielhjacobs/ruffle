@@ -13,4 +13,5 @@ jobs:
     uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@flash-player-conformance
     with:
       test_path: avm1/unload_rerun_high_fps
+      flash_completion_marker: UNLOAD_RERUN_COMPLETE
       artifact_suffix: unload-rerun-pr-head
