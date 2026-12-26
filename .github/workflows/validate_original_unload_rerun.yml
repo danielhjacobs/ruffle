@@ -1,0 +1,17 @@
+name: Validate original unload_rerun on PR64 head
+
+on:
+  push:
+    branches:
+      - validate/unload-rerun-original-pr64-head
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@flash-player-conformance
+    with:
+      test_path: avm1/unload_rerun_original
+      checkout_ref: validate/unload-rerun-original-pr64-head
+      artifact_suffix: pr64-head-original
