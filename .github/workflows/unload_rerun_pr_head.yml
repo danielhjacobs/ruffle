@@ -1,0 +1,16 @@
+name: Unload frame-1 rerun conformance (PR head)
+
+on:
+  push:
+    branches:
+      - validate/unload-rerun-frame1-head
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@flash-player-conformance
+    with:
+      test_path: avm1/unload_rerun_high_fps
+      artifact_suffix: unload-rerun-pr-head
