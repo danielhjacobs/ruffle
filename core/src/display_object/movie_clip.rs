@@ -546,7 +546,10 @@ impl<'gc> MovieClip<'gc> {
 
             // Run my SWF tags.
             // In AVM2, SWF tags are processed at enterFrame time.
-            if self.playing() {
+            // An unloadMovie request from a frame action takes effect after
+            // the next frame's event handlers, but the unloaded clip must not
+            // advance into another timeline frame before that transition.
+            if self.playing() && (!self.is_avm1_unload_pending() || is_load_frame) {
                 self.run_frame_internal(context, true, true, false);
             }
 
