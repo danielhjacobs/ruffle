@@ -1,6 +1,6 @@
 Swf(
     version: 8,
-    frame_rate: 250.0,
+    frame_rate: 127.0,
     tags: [
         FileAttributes(),
         DefineSprite(
