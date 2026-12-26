@@ -1,0 +1,37 @@
+name: Direct Ruffle comparison for original unload_rerun on PR64 head
+
+on:
+  push:
+    branches:
+      - validate/unload-rerun-original-pr64-direct
+
+permissions:
+  contents: read
+
+jobs:
+  ruffle:
+    name: Compare original unload_rerun against saved Flash Player trace
+    runs-on: ubuntu-24.04
+    env:
+      FEATURES: lzma,jpegxr,imgtests,freetype
+      TEST_PATH: avm1/unload_rerun_original
+      XDG_RUNTIME_DIR: ""
+      CARGO_INCREMENTAL: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+          sudo apt-get install -y xvfb libgtk2.0-0t64 libnss3 libnspr4 libasound2t64 libxss1
+      - name: Cache Cargo output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "flash-player-conformance"
+      - name: Compare Ruffle output directly with Flash reference
+        run: |
+          cargo test --locked --profile ci --package tests --test tests \
+            --features "$FEATURES" \
+            -- "$TEST_PATH" --nocapture

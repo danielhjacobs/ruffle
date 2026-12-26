@@ -1,0 +1,7 @@
+_root.onEnterFrame
+clip frame 1
+clip frame 2
+_root.onEnterFrame
+clip frame 3
+_root.onEnterFrame
+_root.onEnterFrame
