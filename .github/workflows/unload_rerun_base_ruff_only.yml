@@ -1,0 +1,29 @@
+name: Unload frame-1 rerun Ruffle-only (PR base)
+
+on:
+  push:
+    branches:
+      - validate/unload-rerun-frame1-base-ruffle-only
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    env:
+      FEATURES: lzma,jpegxr,imgtests,freetype
+      TEST_PATH: avm1/unload_rerun_high_fps
+      RUFFLE_TEST_OPTS: "--compile-mode=compile-and-verify"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+      - uses: Swatinem/rust-cache@v2
+      - name: Run base Ruffle against captured Flash trace
+        run: |
+          cargo test --locked --profile ci --package tests --test tests \
+            --features "$FEATURES" -- "$TEST_PATH" --nocapture
