@@ -1,0 +1,34 @@
+name: Investigate unloadMovie warning output
+
+on:
+  push:
+    branches:
+      - temp/unload-warning-investigation-20261227
+
+permissions:
+  contents: read
+
+jobs:
+  load-variables-xml:
+    uses: ./.github/workflows/flash_player_conformance.yml
+    with:
+      test_path: avm1/unload_movie_load_variables_xml
+      flash_completion_marker: LOAD_VARIABLES_COMPLETE
+      checkout_ref: ${{ github.sha }}
+      artifact_suffix: load-variables-xml
+
+  load-variables-log-warnings-off:
+    uses: ./.github/workflows/flash_player_conformance.yml
+    with:
+      test_path: avm1/unload_movie_load_variables_logwarnings_off
+      flash_completion_marker: LOAD_VARIABLES_COMPLETE
+      checkout_ref: ${{ github.sha }}
+      artifact_suffix: load-variables-log-warnings-off
+
+  reference-cycles-typeof:
+    uses: ./.github/workflows/flash_player_conformance.yml
+    with:
+      test_path: avm1/unload_movie_reference_cycles_typeof
+      flash_completion_marker: UNLOAD_REFERENCE_CYCLES_COMPLETE
+      checkout_ref: ${{ github.sha }}
+      artifact_suffix: reference-cycles-typeof
