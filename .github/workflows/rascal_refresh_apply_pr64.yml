@@ -1,0 +1,141 @@
+name: Apply Rascal refresh to PR 64 history
+
+on:
+  push:
+    branches:
+      - temp/rascal-refresh-apply-first-commit
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  rebase:
+    name: Amend the first PR commit and replay the remaining history
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Download the successful Rascal refresh artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: rascal-refresh-pr64-first-commit
+          path: target/rascal-refresh-artifact
+          repository: danielhjacobs/ruffle
+          run-id: 52053806883
+          github-token: ${{ github.token }}
+
+      - name: Download the targeted Flash-output verification artifact when available
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: rascal-refresh-pr64-output-verification
+          path: target/rascal-refresh-verification-artifact
+          repository: danielhjacobs/ruffle
+          run-id: 52055829664
+          github-token: ${{ github.token }}
+
+      - name: Update first commit and rebase PR history
+        shell: bash
+        env:
+          OLD_FIRST: 111037f1b68c8607eeae5655d4ae26bf267d9d63
+          EXPECTED_HEAD: 7372c806750f90d161e697cfec08b7b008c2da26
+          PR_BRANCH: validate/unload-history-v3
+          PR_BASE: 1d23e7cee2cf19963fe0cd435d5b8aa3ec31e4ac
+        run: |
+          set -euo pipefail
+
+          git config user.name "Daniel Jacobs"
+          git config user.email "danielhunterjacobs@gmail.com"
+
+          # Make sure the PR branch has not moved since it was inspected.
+          git fetch origin "refs/heads/${PR_BRANCH}:refs/remotes/origin/${PR_BRANCH}"
+          actual_head="$(git rev-parse "refs/remotes/origin/${PR_BRANCH}")"
+          if [[ "${actual_head}" != "${EXPECTED_HEAD}" ]]; then
+            echo "::error::PR head moved: expected ${EXPECTED_HEAD}, found ${actual_head}"
+            exit 1
+          fi
+
+          # Start from the first commit, and copy only generated SWFs.
+          git checkout --detach "${OLD_FIRST}"
+          artifact_root="target/rascal-refresh-artifact"
+          test -d "${artifact_root}/avm1"
+
+          while IFS= read -r -d '' swf; do
+            relative="${swf#${artifact_root}/}"
+            test_path="${relative%%/test/*}"
+            subpath="${relative#*/test/}"
+            destination="tests/tests/swfs/${test_path}/${subpath}"
+            mkdir -p "$(dirname "${destination}")"
+            cp "${swf}" "${destination}"
+          done < <(find "${artifact_root}/avm1" -type f -name '*.swf' -print0)
+
+          # Two Flash baselines have clean trace-only differences in the
+          # successful full run; include those refreshed files.
+          for test_path in \
+            avm1/unload_movie_load_variables \
+            avm1/unload_movie_reference_cycles; do
+            source="${artifact_root}/${test_path}/test/output.txt"
+            destination="tests/tests/swfs/${test_path}/output.txt"
+            test -f "${source}"
+            cp "${source}" "${destination}"
+          done
+
+          # The other two outputs from the full run were anomalous: one was
+          # empty, and the other contained a Flash local/network sandbox error.
+          # Prefer the targeted rerun if it produced the expected completion trace.
+          verification_root="target/rascal-refresh-verification-artifact"
+          attach_source="${verification_root}/avm1/attach_movie_after_unload/output.txt"
+          if [[ -f "${attach_source}" ]] \
+            && grep -Fq "ATTACH_AFTER_UNLOAD_COMPLETE" "${attach_source}"; then
+            cp "${attach_source}" tests/tests/swfs/avm1/attach_movie_after_unload/output.txt
+          else
+            echo "Keeping existing attach_movie_after_unload/output.txt: no verified completion trace."
+          fi
+
+          root_source="${verification_root}/avm1/unload_movie_root_load_race/output.txt"
+          if [[ -f "${root_source}" ]] \
+            && grep -Fq "replacement loaded" "${root_source}" \
+            && ! grep -Fq "Security Sandbox Violation" "${root_source}"; then
+            cp "${root_source}" tests/tests/swfs/avm1/unload_movie_root_load_race/output.txt
+          else
+            echo "Keeping existing unload_movie_root_load_race/output.txt: no verified replacement-load trace."
+          fi
+
+          git add -A -- tests/tests/swfs/avm1
+          git diff --cached --name-only > /tmp/refreshed-paths.txt
+          if grep -Eq '(^|/)output\.ruffle\.txt$' /tmp/refreshed-paths.txt; then
+            echo "::error::Refusing to update a Ruffle baseline."
+            exit 1
+          fi
+          while IFS= read -r path; do
+            case "${path}" in
+              *.swf|*/output.txt) ;;
+              *)
+                echo "::error::Unexpected staged path: ${path}"
+                exit 1
+                ;;
+            esac
+          done < /tmp/refreshed-paths.txt
+
+          echo "Refreshed files staged for the first commit:"
+          cat /tmp/refreshed-paths.txt
+          git commit --amend --no-edit
+          new_first="$(git rev-parse HEAD)"
+          echo "NEW_FIRST=${new_first}" >> "$GITHUB_ENV"
+
+          # Replay commits 2-10 on top of the amended first commit.
+          git checkout -B rebase-work "${EXPECTED_HEAD}"
+          git rebase --onto "${new_first}" "${OLD_FIRST}" rebase-work
+
+          # Use a force-with-lease so an unexpected PR update cannot be overwritten.
+          git push --force-with-lease="refs/heads/${PR_BRANCH}:${EXPECTED_HEAD}" \
+            origin "rebase-work:refs/heads/${PR_BRANCH}"
+
+          echo "Updated PR branch ${PR_BRANCH}; new first commit: ${new_first}"
+          echo "Final PR head: $(git rev-parse HEAD)"
