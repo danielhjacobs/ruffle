@@ -1,6 +1,10 @@
 name: Temporary Rascal SWF refresh for PR 64
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - temp/rascal-refresh-pr64-first-20261226
   push:
     branches:
       - temp/rascal-refresh-pr64-first-20261226
@@ -20,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
+          ref: 111037f1b68c8607eeae5655d4ae26bf267d9d63
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
