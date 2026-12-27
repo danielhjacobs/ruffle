@@ -1,0 +1,18 @@
+name: Verify unloadMovie reference cycles against Flash
+
+on:
+  push:
+    branches:
+      - temp/verify-unload-reference-cycles-20261227
+
+permissions:
+  contents: read
+
+jobs:
+  reference-cycles:
+    uses: ./.github/workflows/flash_player_conformance.yml
+    with:
+      test_path: avm1/unload_movie_reference_cycles
+      flash_completion_marker: UNLOAD_REFERENCE_CYCLES_COMPLETE
+      checkout_ref: 77f67718ce301a39547dfc0d5a266a408d8aa5b3
+      artifact_suffix: reference-cycles-pr-head
