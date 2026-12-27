@@ -60,17 +60,18 @@ jobs:
           test -n "$FLASH_PLAYER"
           chmod +x "$FLASH_PLAYER"
 
-          cat > /tmp/flash-player-debugger-wrapper.sh <<EOF
+          cat > /tmp/flash-player-debugger-wrapper.sh <<'WRAPPER'
           #!/usr/bin/env bash
           set -euo pipefail
-          TRUST_DIR="\$HOME/.macromedia/#Security/FlashPlayerTrust"
-          mkdir -p "\$TRUST_DIR"
-          printf '%s\\n' \
+          TRUST_DIR="$HOME/.macromedia/#Security/FlashPlayerTrust"
+          mkdir -p "$TRUST_DIR"
+          printf '%s\n' \
             "$GITHUB_WORKSPACE/tests/tests/swfs/avm1/attach_movie_after_unload" \
             "$GITHUB_WORKSPACE/tests/tests/swfs/avm1/unload_movie_root_load_race" \
-            > "\$TRUST_DIR/ruffle-conformance.cfg"
-          exec "$FLASH_PLAYER" "\$@"
-          EOF
+            > "$TRUST_DIR/ruffle-conformance.cfg"
+          exec "__FLASH_PLAYER_PATH__" "$@"
+          WRAPPER
+          sed -i "s|__FLASH_PLAYER_PATH__|$FLASH_PLAYER|" /tmp/flash-player-debugger-wrapper.sh
           chmod +x /tmp/flash-player-debugger-wrapper.sh
 
           cat > .flash_players.toml <<EOF
@@ -79,7 +80,7 @@ jobs:
           path = "/tmp/flash-player-debugger-wrapper.sh"
           EOF
 
-      - name: Re-run the two suspicious Flash outputs with error logging
+      - name: Re-run the two suspicious Flash outputs
         shell: bash
         run: |
           set -euo pipefail
@@ -96,26 +97,6 @@ jobs:
 
             test -d "$ARTIFACT_DIR"
             cp -a "$ARTIFACT_DIR/." "$TEST_DIR/"
-            python3 - "$TEST_DIR/test.toml" <<'PY'
-          import pathlib
-          import re
-          import sys
-
-          path = pathlib.Path(sys.argv[1])
-          contents = path.read_text()
-          if re.search(r"(?m)^\\s*log_warnings\\s*=", contents):
-              contents = re.sub(
-                  r"(?m)^([ \\t]*log_warnings[ \\t]*=[ \\t]*)(?:true|false)",
-                  r"\\1true",
-                  contents,
-                  count=1,
-              )
-          else:
-              first_table = re.search(r"(?m)^\\s*\\[", contents)
-              root_end = first_table.start() if first_table else len(contents)
-              contents = contents[:root_end] + "log_warnings = true\\n" + contents[root_end:]
-          path.write_text(contents)
-          PY
 
             cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \
               2>&1 | tee "$TEST_RESULT/flash-run.log"
