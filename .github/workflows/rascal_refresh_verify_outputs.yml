@@ -1,0 +1,132 @@
+name: Verify Rascal refresh Flash outputs
+
+on:
+  push:
+    branches:
+      - temp/rascal-refresh-verify-outputs
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verify:
+    name: Re-run Flash output for sandbox-sensitive tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      XDG_RUNTIME_DIR: ""
+      CARGO_INCREMENTAL: "1"
+      RESULT_DIR: target/rascal-refresh-verification
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+          sudo apt-get install -y xvfb libgtk2.0-0t64 libnss3 libnspr4 libasound2t64 libxss1
+
+      - name: Cache Cargo output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "flash-player-conformance"
+
+      - name: Download the successful first-commit compile artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: rascal-refresh-pr64-first-commit
+          path: target/rascal-refresh-artifact
+          repository: danielhjacobs/ruffle
+          run-id: 52053806883
+          github-token: ${{ github.token }}
+
+      - name: Install Flash Player debugger and local trust wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULT_DIR"
+          curl --fail --location --retry 5 --retry-all-errors \
+            https://fpdownload.macromedia.com/pub/flashplayer/updaters/32/flash_player_sa_linux_debug.x86_64.tar.gz \
+            --output /tmp/flash-player-debugger.tar.gz
+          mkdir -p /tmp/flash-player-debugger
+          tar -xzf /tmp/flash-player-debugger.tar.gz -C /tmp/flash-player-debugger
+          FLASH_PLAYER="$(find /tmp/flash-player-debugger -type f -name flashplayerdebugger -print -quit)"
+          test -n "$FLASH_PLAYER"
+          chmod +x "$FLASH_PLAYER"
+
+          cat > /tmp/flash-player-debugger-wrapper.sh <<EOF
+          #!/usr/bin/env bash
+          set -euo pipefail
+          TRUST_DIR="\$HOME/.macromedia/#Security/FlashPlayerTrust"
+          mkdir -p "\$TRUST_DIR"
+          printf '%s\\n' \
+            "$GITHUB_WORKSPACE/tests/tests/swfs/avm1/attach_movie_after_unload" \
+            "$GITHUB_WORKSPACE/tests/tests/swfs/avm1/unload_movie_root_load_race" \
+            > "\$TRUST_DIR/ruffle-conformance.cfg"
+          exec "$FLASH_PLAYER" "\$@"
+          EOF
+          chmod +x /tmp/flash-player-debugger-wrapper.sh
+
+          cat > .flash_players.toml <<EOF
+          [[players]]
+          version = 32
+          path = "/tmp/flash-player-debugger-wrapper.sh"
+          EOF
+
+      - name: Re-run the two suspicious Flash outputs with error logging
+        shell: bash
+        run: |
+          set -euo pipefail
+          tests=(
+            "avm1/attach_movie_after_unload"
+            "avm1/unload_movie_root_load_race"
+          )
+
+          for TEST_PATH in "${tests[@]}"; do
+            TEST_DIR="tests/tests/swfs/$TEST_PATH"
+            ARTIFACT_DIR="target/rascal-refresh-artifact/$TEST_PATH/test"
+            TEST_RESULT="$RESULT_DIR/$TEST_PATH"
+            mkdir -p "$TEST_RESULT"
+
+            test -d "$ARTIFACT_DIR"
+            cp -a "$ARTIFACT_DIR/." "$TEST_DIR/"
+            python3 - "$TEST_DIR/test.toml" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          contents = path.read_text()
+          if re.search(r"(?m)^\\s*log_warnings\\s*=", contents):
+              contents = re.sub(
+                  r"(?m)^([ \\t]*log_warnings[ \\t]*=[ \\t]*)(?:true|false)",
+                  r"\\1true",
+                  contents,
+                  count=1,
+              )
+          else:
+              first_table = re.search(r"(?m)^\\s*\\[", contents)
+              root_end = first_table.start() if first_table else len(contents)
+              contents = contents[:root_end] + "log_warnings = true\\n" + contents[root_end:]
+          path.write_text(contents)
+          PY
+
+            cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \
+              2>&1 | tee "$TEST_RESULT/flash-run.log"
+            cp "$TEST_DIR/output.txt" "$TEST_RESULT/output.txt"
+          done
+
+      - name: Upload verified Flash outputs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rascal-refresh-pr64-output-verification
+          path: target/rascal-refresh-verification/
+          if-no-files-found: warn
+          retention-days: 14
