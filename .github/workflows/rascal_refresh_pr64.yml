@@ -1,0 +1,137 @@
+name: Temporary Rascal SWF refresh for PR 64
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - temp/rascal-refresh-pr64-first-20261226
+  push:
+    branches:
+      - temp/rascal-refresh-pr64-first-20261226
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    name: Recompile and recapture Flash output for all PR 64 first-commit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      RESULT_DIR: target/rascal-refresh
+      XDG_RUNTIME_DIR: ""
+      CARGO_INCREMENTAL: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 111037f1b68c8607eeae5655d4ae26bf267d9d63
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+          sudo apt-get install -y xvfb libgtk2.0-0t64 libnss3 libnspr4 libasound2t64 libxss1
+
+      - name: Cache Cargo output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "flash-player-conformance"
+
+      - name: Install Flash Player 32 debugger
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULT_DIR"
+          curl --fail --location --retry 5 --retry-all-errors \
+            https://fpdownload.macromedia.com/pub/flashplayer/updaters/32/flash_player_sa_linux_debug.x86_64.tar.gz \
+            --output /tmp/flash-player-debugger.tar.gz
+          mkdir -p /tmp/flash-player-debugger
+          tar -xzf /tmp/flash-player-debugger.tar.gz -C /tmp/flash-player-debugger
+          FLASH_PLAYER="$(find /tmp/flash-player-debugger -type f -name flashplayerdebugger -print -quit)"
+          test -n "$FLASH_PLAYER"
+          chmod +x "$FLASH_PLAYER"
+          ldd "$FLASH_PLAYER" | tee "$RESULT_DIR/flash-player-ldd.txt"
+          if grep -q "not found" "$RESULT_DIR/flash-player-ldd.txt"; then
+            echo "Flash Player has unresolved shared-library dependencies" >&2
+            exit 1
+          fi
+
+          cat > .flash_players.toml <<EOF
+          [[players]]
+          version = 32
+          path = "$FLASH_PLAYER"
+          EOF
+          cp .flash_players.toml "$RESULT_DIR/flash_players.toml"
+
+      - name: Recompile every test and capture Flash Player output
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULT_DIR"
+          tests=(
+            "avm1/attach_movie_after_unload"
+            "avm1/attach_movie_library_after_unload"
+            "avm1/movieclip_construct_event_before_onconstruct"
+            "avm1/movieclip_onconstruct_avm1"
+            "avm1/movieclip_onconstruct_init_object"
+            "avm1/movieclip_onconstruct_placeobject"
+            "avm1/movieclip_onconstruct_swf5"
+            "avm1/movieclip_onconstruct_swf5_unload"
+            "avm1/moviecliploader_unload_during_load_start"
+            "avm1/moviecliploader_unload_video"
+            "avm1/unload_movie_callbacks"
+            "avm1/unload_movie_clip_event_cached_references"
+            "avm1/unload_movie_frame1_timing"
+            "avm1/unload_movie_listener_replacement"
+            "avm1/unload_movie_load_variables"
+            "avm1/unload_movie_loadvars_ondata_timing"
+            "avm1/unload_movie_missing_load_unload"
+            "avm1/unload_movie_nested_child_helper"
+            "avm1/unload_movie_nested_properties"
+            "avm1/unload_movie_on_construct"
+            "avm1/unload_movie_recreates_clip"
+            "avm1/unload_movie_recursive_callbacks"
+            "avm1/unload_movie_reference_cycles"
+            "avm1/unload_movie_rename_target_path"
+            "avm1/unload_movie_repeated_on_unload"
+            "avm1/unload_movie_replaced_target"
+            "avm1/unload_movie_root_exec_list"
+            "avm1/unload_movie_root_load_race"
+            "avm1/unload_movie_root_onconstruct_conformance"
+            "avm1/unload_movie_same_frame_reload"
+            "avm1/unload_movie_set_interval_stale_reference"
+            "avm1/unload_movie_set_interval_timing"
+            "avm1/unload_movie_sibling_state"
+            "avm1/unload_movie_stale_finish"
+            "avm1/unload_movie_then_remove_movieclip"
+            "avm1/unload_rerun_high_fps"
+          )
+
+          for TEST_PATH in "${tests[@]}"; do
+            TEST_DIR="tests/tests/swfs/$TEST_PATH"
+            TEST_RESULT="$RESULT_DIR/$TEST_PATH"
+            mkdir -p "$TEST_RESULT/test"
+
+            echo "::group::Compile $TEST_PATH"
+            cargo testutils compile "$TEST_PATH" 2>&1 | tee "$TEST_RESULT/compile.log"
+            echo "::endgroup::"
+
+            echo "::group::Run Flash Player for $TEST_PATH"
+            cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \
+              2>&1 | tee "$TEST_RESULT/flash-run.log"
+            echo "::endgroup::"
+
+            cp -a "$TEST_DIR/." "$TEST_RESULT/test/"
+          done
+
+      - name: Upload refreshed test files
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rascal-refresh-pr64-first-commit
+          path: target/rascal-refresh/
+          if-no-files-found: warn
+          retention-days: 14
