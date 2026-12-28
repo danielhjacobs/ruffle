@@ -1947,7 +1947,7 @@ impl<'gc> MovieClip<'gc> {
                             movie_clip.event_dispatch(context, ClipEvent::Load);
                         }
 
-                        if params.place_object.matrix.is_none() {
+                        if !params.matrix_was_specified {
                             prev_child.set_matrix(previous_matrix);
                         }
                     }
@@ -5291,6 +5291,8 @@ struct GotoPlaceObject<'a> {
     frame: FrameNumber,
     /// The display properties of the object.
     place_object: swf::PlaceObject<'a>,
+    /// Whether the original PlaceObject tag explicitly specified a matrix.
+    matrix_was_specified: bool,
     /// Increasing index of this place command, for sorting.
     index: usize,
 
@@ -5333,6 +5335,12 @@ impl<'a> GotoPlaceObject<'a> {
         tag_start: u64,
         version: u8,
     ) -> Self {
+        // Keep the SWF's original matrix-presence bit. During rewind we fill
+        // omitted properties with defaults so timeline placement can reset
+        // ordinary display properties, but an unloaded MovieClip that is
+        // reactivated must retain a script-set matrix when the SWF omitted it.
+        let matrix_was_specified = place_object.matrix.is_some();
+
         if is_rewind && let swf::PlaceObjectAction::Place(_) = place_object.action {
             place_object.matrix.get_or_insert_default();
             place_object.color_transform.get_or_insert_default();
@@ -5351,6 +5359,7 @@ impl<'a> GotoPlaceObject<'a> {
         Self {
             frame,
             place_object,
+            matrix_was_specified,
             index,
             tag_start,
             version,
@@ -5377,6 +5386,7 @@ impl<'a> GotoPlaceObject<'a> {
         };
         if next_place.matrix.is_some() {
             cur_place.matrix = next_place.matrix.take();
+            self.matrix_was_specified = next.matrix_was_specified;
         }
         if next_place.color_transform.is_some() {
             cur_place.color_transform = next_place.color_transform.take();

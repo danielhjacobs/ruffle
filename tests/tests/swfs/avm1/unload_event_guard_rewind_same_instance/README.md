@@ -12,3 +12,4 @@ AVM1 MovieClip equality is path-based, so equality alone is not proof of native
 identity; the empty timeline and transform state are additional observations.
 
 The rewind must also preserve the original native transform when its placement tag omits a matrix.
+The matrix-presence bit is retained so an omitted PlaceObject matrix does not become an explicit identity transform during rewind.
