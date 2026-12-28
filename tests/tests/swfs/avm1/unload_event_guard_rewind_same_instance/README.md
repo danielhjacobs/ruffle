@@ -1,18 +1,19 @@
-This fixture exercises the AVM1 rewind reactivation path and checks
-that reactivation preserves the same MovieClip instance.
+This fixture verifies that a MovieClip's native display-object instance is
+reused when its parent timeline rewinds across a placement at the same depth.
 
-The frame-1 child is placed at SWF depth 16385 (AVM1 depth 1) and receives
-a dynamic marker. Its `onUnload` handler makes the frame-2
-`RemoveObject2` use delayed removal. Frame 2 then has a `DoAction` tag
-immediately after `RemoveObject2`, so the script runs in the same frame
-before delayed unload actions are drained.
+The test stores a MovieClip reference, assigns distinctive native transform
+values (`_x = 137`, `_y = 91`), and calls `unloadMovie()` on the child.
+After the unload completes, it rewinds the parent to the frame that places
+the child. The unloaded child is expected to remain the same native
+MovieClip: its internal timeline remains empty (`_totalframes == 0`) and its
+native transform remains `137,91`.
 
-That frame-2 action creates a placeholder at the child's original positive
-AVM1 depth and calls `swapDepths` on the retained original child, moving
-the exact pending instance back to the original timeline slot. It installs
-an `onLoad` handler and rewinds to frame 1.
+The reference-equality check is included as a secondary observation only:
+AVM1 `MovieClip` values compare by path, so equality alone does not prove
+native object identity. The empty timeline and preserved native transform
+distinguish the reused unloaded clip from a newly constructed symbol
+instance at the same timeline depth.
 
-A passing Flash trace must show that `onLoad` runs on the retained object,
-that the current timeline child is strictly equal to the reference saved
-in `_global`, and that the dynamic marker survives. A recreated clip with
-the same symbol, name, or depth cannot satisfy these checks.
+This fixture proves native-instance preservation through timeline rewind. It
+does not test the separate unload-event-guard reset path: `finish_avm1_unload`
+resets that guard as part of the explicit `unloadMovie()` operation.
