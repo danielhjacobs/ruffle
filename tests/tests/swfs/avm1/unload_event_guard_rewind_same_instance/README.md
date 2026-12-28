@@ -1,15 +1,15 @@
-This fixture starts on frame 1, advances to frame 3 (which places a new
-instance after frame 2 removed the original), and then rewinds to frame 1.
+This fixture exercises the AVM1 rewind reactivation path, not merely reuse
+of a child that was never marked removed.
 
-The frame-3 MovieClip is retained in `_global` and stamped with a dynamic
-property before the rewind. The test requires both object-reference equality
-and the dynamic property to survive. This distinguishes actual MovieClip
-reuse from constructing another instance with the same character ID, name,
-and depth.
+The frame-1 child has an ActionScript `onUnload` handler, so removing it
+from frame 2 is delayed. During the first `onUnload`, the test restores the
+pending instance to its original timeline depth with `swapDepths`, then
+rewinds the parent to frame 1. That makes the final `PlaceObject2` resolve
+to the same pending MovieClip, which must be reactivated and receive
+`onLoad`.
 
-The rewind crosses frame 2's `RemoveObject2` and ends on frame 1, whose
-`PlaceObject2` places the same character at the same depth. Only after the
-rewind has reactivated the retained instance does the test install
-`MovieClip.prototype.onUnload` and remove the clip again. A single callback
-on this second removal confirms that the unload-event guard was reset for the
-same MovieClip instance.
+The test retains the original MovieClip reference and a dynamic marker, then
+checks both after reactivation. It immediately advances to frame 2 again
+inside the same `onUnload` callback, before the delayed-removal cleanup can
+clear the unload-event guard. A second `onUnload` proves that reactivation
+reset the guard on the same instance.
