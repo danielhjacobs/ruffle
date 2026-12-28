@@ -8,7 +8,8 @@ retains the empty child timeline (_totalframes == 0) and the native transform
 supplementary; the unloaded timeline and native transform are the observable
 state checks.
 
-The mismatch exists on the PR base as well as on the original PR head. This
-test is marked as a known Ruffle failure in the test-only first commit. The
-final implementation commit fixes the rewind matrix handling and removes
-both the known_failure marker and the Ruffle-specific output baseline.
+The mismatch was present on the PR base as well as on the original PR head.
+The test-only first commit records the Flash expectation and the Ruffle
+baseline. The final implementation commit preserves the native matrix when
+rewind synthesizes a default for a PlaceObject tag that did not specify one,
+then removes the known_failure marker and Ruffle baseline.
