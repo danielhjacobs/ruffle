@@ -1,0 +1,15 @@
+moviecliploader onLoadStart unload with pending response body
+loadClip returned
+start
+unloadMovie returned from onLoadStart
+waiting frame 10
+waiting frame 20
+waiting frame 30
+waiting frame 40
+waiting frame 50
+waiting frame 60
+waiting frame 70
+waiting frame 80
+waiting frame 90
+waiting frame 100
+waiting frame 110
