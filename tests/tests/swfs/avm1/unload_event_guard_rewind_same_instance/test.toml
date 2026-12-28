@@ -1,4 +1,4 @@
-num_ticks = 10
+num_ticks = 10 # Allow the post-rewind callback checks to finish
 
 [[compilers]]
 type = "Swfasm"
