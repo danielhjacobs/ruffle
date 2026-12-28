@@ -1,0 +1,35 @@
+name: Compile pending-body unload fixture
+
+on:
+  push:
+    branches:
+      - ci-compile-pending-body-unload
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+      - name: Compile fixture SWFs
+        run: |
+          set -euo pipefail
+          cargo testutils compile avm1/moviecliploader_unload_during_load_start_pending_body
+          mkdir -p target/pending-body-generated-swfs/127.0.0.1
+          cp tests/tests/swfs/avm1/moviecliploader_unload_during_load_start_pending_body/test.swf target/pending-body-generated-swfs/test.swf
+          cp tests/tests/swfs/avm1/moviecliploader_unload_during_load_start_pending_body/127.0.0.1/child.swf target/pending-body-generated-swfs/127.0.0.1/child.swf
+      - name: Upload generated SWFs
+        uses: actions/upload-artifact@v7
+        with:
+          name: pending-body-generated-swfs
+          path: target/pending-body-generated-swfs/
+          if-no-files-found: error
+          retention-days: 7

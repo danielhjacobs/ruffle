@@ -13,9 +13,6 @@ var listener = {};
 
 this.onEnterFrame = function() {
     frame++;
-    if (frame % 10 == 0) {
-        trace("waiting frame " + frame);
-    }
 
     if (initFrame >= 0 && frame - initFrame >= 20) {
         var loaded = target.loaded;
