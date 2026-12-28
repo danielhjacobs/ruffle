@@ -10,13 +10,13 @@ Swf(
                 End,
             ],
         ),
-        // Frame 1: place the child.
-        PlaceObject2(depth: 1, character: 1, name: "target"),
+        // Use a high timeline depth so getDepth() is the positive AVM depth
+        // 1. This lets the unload handler recreate a temporary sibling at
+        // the original slot and swap the pending instance back into it.
+        PlaceObject2(depth: 16385, character: 1, name: "target"),
         DoAction(Rascal(file: "setup.as")),
         ShowFrame,
-        // Frame 2: remove it. Its onUnload handler makes this a delayed
-        // removal, leaving the same instance pending in the display list.
-        RemoveObject2(depth: 1),
+        RemoveObject2(depth: 16385),
         ShowFrame,
         End,
     ],
