@@ -10,7 +10,8 @@ Swf(
                 End,
             ],
         ),
-        PlaceObject2(depth: 1, character: 1, name: "target"),
+        // AVM1 getDepth() is 1 at this depth, allowing removeMovieClip().
+        PlaceObject2(depth: 16385, character: 1, name: "target"),
         DoAction(Rascal(file: "setup.as")),
         ShowFrame,
         DoAction(Rascal(file: "frame2.as")),
