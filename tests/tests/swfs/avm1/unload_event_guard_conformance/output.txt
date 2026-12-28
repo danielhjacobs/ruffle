@@ -1,0 +1,8 @@
+UNLOAD_EVENT_GUARD_START
+first unloadMovie (no onUnload handler installed)
+frame 2 reached
+first unload completed; rewinding
+UNLOAD_EVENT_GUARD_START
+after rewind; target totalframes=0
+target onUnload 1
+UNLOAD_EVENT_GUARD_COMPLETE
