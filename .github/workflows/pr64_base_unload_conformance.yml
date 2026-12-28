@@ -18,14 +18,16 @@ jobs:
         include:
           - test_path: avm1/unload_event_guard_conformance
             flash_completion_marker: UNLOAD_EVENT_GUARD_COMPLETE
+            artifact_suffix: unload_event_guard_conformance
           - test_path: avm1/unload_main_movie_child_onunload
             flash_completion_marker: ROOT_LEVEL_CHILD_UNLOAD_COMPLETE
+            artifact_suffix: unload_main_movie_child_onunload
     env:
       FEATURES: lzma,jpegxr,imgtests,freetype
       TEST_PATH: ${{ matrix.test_path }}
       FLASH_COMPLETION_MARKER: ${{ matrix.flash_completion_marker }}
       CHECKOUT_REF: ${{ github.sha }}
-      ARTIFACT_SUFFIX: ${{ matrix.test_path }}
+      ARTIFACT_SUFFIX: ${{ matrix.artifact_suffix }}
       RESULT_DIR: target/flash-player-conformance
       XDG_RUNTIME_DIR: ""
       CARGO_INCREMENTAL: "1"
@@ -238,7 +240,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: flash-player-conformance-${{ github.run_id }}-${{ matrix.test_path }}
+          name: flash-player-conformance-${{ github.run_id }}-${{ matrix.artifact_suffix }}
           path: target/flash-player-conformance/
           if-no-files-found: warn
           retention-days: 14
