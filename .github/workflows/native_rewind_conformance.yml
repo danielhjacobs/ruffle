@@ -1,0 +1,21 @@
+name: Native MovieClip rewind conformance
+
+on:
+  push:
+    branches:
+      - validate/unload-native-rewind-head
+    paths:
+      - "tests/tests/swfs/avm1/unload_movie_rewind_native_state/**"
+      - ".github/workflows/native_rewind_conformance.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@flash-player-conformance
+    with:
+      test_path: avm1/unload_movie_rewind_native_state
+      flash_completion_marker: UNLOAD_MOVIE_REWIND_NATIVE_STATE_COMPLETE
+      checkout_ref: validate/unload-native-rewind-head
+      artifact_suffix: native-state-head
