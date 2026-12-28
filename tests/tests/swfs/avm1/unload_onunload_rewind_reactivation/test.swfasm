@@ -1,0 +1,27 @@
+Swf(
+    version: 8,
+    frame_rate: 12.0,
+    tags: [
+        FileAttributes(),
+        DefineSprite(
+            id: 1,
+            tags: [
+                ShowFrame,
+                End,
+            ],
+        ),
+        // Frame 1: install handlers before the target is constructed.
+        DoAction(Rascal(file: "frame1.as")),
+        ShowFrame,
+        // Frame 2: place the original timeline instance and initialize its state.
+        PlaceObject2(depth: 16385, character: 1, name: "target"),
+        DoAction(Rascal(file: "frame2.as")),
+        ShowFrame,
+        // Frame 3: remove the timeline instance. Its onUnload handler rewinds
+        // the parent synchronously, before this frame's actions can run.
+        RemoveObject2(depth: 16385),
+        DoAction(Rascal(file: "frame3.as")),
+        ShowFrame,
+        End,
+    ],
+)
