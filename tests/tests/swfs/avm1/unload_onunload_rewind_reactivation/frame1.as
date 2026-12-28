@@ -9,7 +9,8 @@ if (_global.p2OnUnloadRewindInitialized != true) {
 
     MovieClip.prototype.onConstruct = function() {
         if (this._name == "target") {
-            _global.p2OnUnloadRewindConstructs++;
+            _global.p2OnUnloadRewindConstructs =
+                _global.p2OnUnloadRewindConstructs + 1;
             trace("target onConstruct "
                 + _global.p2OnUnloadRewindConstructs
                 + " marker=" + this.fixtureMarker);
@@ -18,7 +19,8 @@ if (_global.p2OnUnloadRewindInitialized != true) {
 
     MovieClip.prototype.onLoad = function() {
         if (this._name == "target") {
-            _global.p2OnUnloadRewindLoads++;
+            _global.p2OnUnloadRewindLoads =
+                _global.p2OnUnloadRewindLoads + 1;
             trace("target onLoad "
                 + _global.p2OnUnloadRewindLoads
                 + " marker=" + this.fixtureMarker
@@ -28,7 +30,8 @@ if (_global.p2OnUnloadRewindInitialized != true) {
 
     MovieClip.prototype.onUnload = function() {
         if (this._name == "target") {
-            _global.p2OnUnloadRewindUnloads++;
+            _global.p2OnUnloadRewindUnloads =
+                _global.p2OnUnloadRewindUnloads + 1;
             trace("target onUnload "
                 + _global.p2OnUnloadRewindUnloads
                 + " marker=" + this.fixtureMarker
@@ -47,7 +50,8 @@ if (_global.p2OnUnloadRewindInitialized != true) {
     };
 
     this.onEnterFrame = function() {
-        _global.p2OnUnloadRewindTicks++;
+        _global.p2OnUnloadRewindTicks =
+            _global.p2OnUnloadRewindTicks + 1;
 
         if (_global.p2OnUnloadRewindPhase == 0) {
             _global.p2OnUnloadRewindPhase = 1;
@@ -56,6 +60,13 @@ if (_global.p2OnUnloadRewindInitialized != true) {
             trace("initial navigation returned frame=" + this._currentframe);
         } else if (_global.p2OnUnloadRewindPhase == 1
             && _global.p2OnUnloadRewindTicks >= 3) {
+            _global.p2OnUnloadRewindPhase = 2;
+            trace("requesting first timeline removal");
+            this.gotoAndStop(3);
+            trace("first removal navigation returned frame="
+                + this._currentframe);
+        } else if (_global.p2OnUnloadRewindPhase == 2
+            && _global.p2OnUnloadRewindTicks >= 6) {
             var target = this["target"];
             var markerPreserved = target != undefined
                 && target.fixtureMarker == "original-target-state";
@@ -81,14 +92,16 @@ if (_global.p2OnUnloadRewindInitialized != true) {
             trace("same native timeline instance preserved="
                 + _global.p2OnUnloadRewindPreserved);
 
-            _global.p2OnUnloadRewindPhase = 2;
-            // Remove the restored instance a second time. A genuine reactivation
-            // should permit a second onUnload on the same native instance.
-            this.gotoAndStop(3);
-            trace("second removal navigation returned frame="
-                + this._currentframe);
-        } else if (_global.p2OnUnloadRewindPhase == 2
-            && _global.p2OnUnloadRewindTicks >= 7) {
+            _global.p2OnUnloadRewindPhase = 3;
+            if (_global.p2OnUnloadRewindPreserved) {
+                // Remove the restored instance a second time. A genuine
+                // reactivation should permit another onUnload on this instance.
+                this.gotoAndStop(3);
+                trace("second removal navigation returned frame="
+                    + this._currentframe);
+            }
+        } else if (_global.p2OnUnloadRewindPhase == 3
+            && _global.p2OnUnloadRewindTicks >= 9) {
             trace("final parentFrame=" + this._currentframe);
             trace("final construct callbacks=" + _global.p2OnUnloadRewindConstructs);
             trace("final load callbacks=" + _global.p2OnUnloadRewindLoads);
