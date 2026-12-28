@@ -1,0 +1,25 @@
+Swf(
+    version: 8,
+    frame_rate: 12.0,
+    tags: [
+        FileAttributes(),
+        DefineSprite(
+            id: 1,
+            tags: [
+                ShowFrame,
+                End,
+            ],
+        ),
+        // Frame 1: place the target once; it persists through frame 2.
+        PlaceObject2(depth: 16385, character: 1, name: "target"),
+        DoAction(Rascal(file: "frame1.as")),
+        ShowFrame,
+        // Frame 2 intentionally has no placement tag for the target.
+        ShowFrame,
+        // Frame 3 removes that persistent timeline instance.
+        RemoveObject2(depth: 16385),
+        DoAction(Rascal(file: "frame3.as")),
+        ShowFrame,
+        End,
+    ],
+)
