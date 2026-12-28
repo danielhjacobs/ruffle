@@ -1,73 +1,67 @@
+trace("UNLOAD_EVENT_GUARD_SAME_INSTANCE_START");
+
 if (_global.unloadGuardSameInstancePhase == undefined) {
     _global.unloadGuardSameInstancePhase = 0;
-    _global.unloadGuardSameInstanceUnloadCalls = 0;
-    _global.unloadGuardSameInstanceLoadCalls = 0;
-    _global.unloadGuardSameInstanceMarker = "retained-pending-instance";
-    _global.unloadGuardSameInstanceTarget = undefined;
-    _global.unloadGuardSameInstanceDepth = undefined;
-    _global.unloadGuardSameInstancePreserved = false;
-    _global.unloadGuardSameInstanceMarkerPreserved = false;
     _global.unloadGuardSameInstanceTicks = 0;
+    _global.unloadGuardSameInstanceOriginal = target;
 
-    stop();
+    // These are native display-object transforms, not properties stored only
+    // on the AVM1 script object. unloadMovie replaces the script state, but a
+    // retained native MovieClip should keep its transform across the parent's
+    // timeline rewind. A newly constructed symbol instance starts at 0,0.
+    target._x = 137;
+    target._y = 91;
 
-    var originalTarget = this["target"];
-    originalTarget.fixtureMarker = _global.unloadGuardSameInstanceMarker;
-    _global.unloadGuardSameInstanceTarget = originalTarget;
-    _global.unloadGuardSameInstanceDepth = originalTarget.getDepth();
-    trace("original target depth=" + _global.unloadGuardSameInstanceDepth);
-
-    // An onUnload handler makes RemoveObject2 use delayed removal. This keeps
-    // the pending child in the parent's depth list until the unload actions
-    // are processed after the current frame's DoAction tags.
-    MovieClip.prototype.onUnload = function() {
-        if (this._name == "target") {
-            _global.unloadGuardSameInstanceUnloadCalls++;
-            trace("target onUnload "
-                + _global.unloadGuardSameInstanceUnloadCalls
-                + " same="
-                + (this == _global.unloadGuardSameInstanceTarget)
-                + " marker=" + this.fixtureMarker
-                + " depth=" + this.getDepth());
-        }
-    };
+    trace("original target depth=" + target.getDepth());
+    trace("original target transform=" + target._x + "," + target._y);
 
     this.onEnterFrame = function() {
-        if (_global.unloadGuardSameInstancePhase == 0) {
+        _global.unloadGuardSameInstanceTicks++;
+
+        if (_global.unloadGuardSameInstancePhase == 0
+            && this._currentframe == 2) {
             _global.unloadGuardSameInstancePhase = 1;
-            trace("UNLOAD_GUARD_REACTIVATION_SAME_INSTANCE_START");
-            this.gotoAndStop(2);
-        } else {
-            _global.unloadGuardSameInstanceTicks++;
+            trace("first unloadMovie");
+            target.unloadMovie();
+        } else if (_global.unloadGuardSameInstancePhase == 1
+            && target._totalframes == 0) {
+            _global.unloadGuardSameInstancePhase = 2;
+            trace("unload completed; rewind parent timeline");
 
-            if (_global.unloadGuardSameInstanceTicks >= 6) {
-                var target = this["target"];
-                var sameReference =
-                    target == _global.unloadGuardSameInstanceTarget;
-                var markerPreserved = target != undefined
-                    && target.fixtureMarker
-                        == _global.unloadGuardSameInstanceMarker;
+            this.gotoAndStop(1);
 
-                trace("same MovieClip reference at final timeline depth="
-                    + sameReference);
-                trace("dynamic marker at final timeline depth="
-                    + (target == undefined ? "missing" : target.fixtureMarker));
-                trace("load callbacks=" + _global.unloadGuardSameInstanceLoadCalls);
-                trace("unload callbacks="
-                    + _global.unloadGuardSameInstanceUnloadCalls);
+            var restored = this["target"];
+            var samePathReference =
+                restored == _global.unloadGuardSameInstanceOriginal;
+            var emptyTimelinePreserved = restored._totalframes == 0;
+            var xPreserved = restored._x == 137;
+            var yPreserved = restored._y == 91;
 
-                if (_global.unloadGuardSameInstancePreserved
-                    && _global.unloadGuardSameInstanceMarkerPreserved
-                    && sameReference
-                    && markerPreserved
-                    && _global.unloadGuardSameInstanceLoadCalls == 1) {
-                    trace("UNLOAD_EVENT_GUARD_SAME_INSTANCE_COMPLETE");
-                } else {
-                    trace("UNLOAD_EVENT_GUARD_SAME_INSTANCE_FAILED");
-                }
+            trace("target totalframes after rewind=" + restored._totalframes);
+            trace("retained MovieClip reference equality=" + samePathReference);
+            trace("native transform after rewind=" + restored._x + "," + restored._y);
 
-                delete this.onEnterFrame;
+            // Reference equality alone is insufficient here because AVM1
+            // MovieClip references compare their paths. The unloaded timeline
+            // and native transform together distinguish the same display
+            // object from a newly constructed clip at the same depth.
+            if (samePathReference
+                && emptyTimelinePreserved
+                && xPreserved
+                && yPreserved) {
+                trace("UNLOAD_EVENT_GUARD_SAME_INSTANCE_COMPLETE");
+            } else {
+                trace("UNLOAD_EVENT_GUARD_SAME_INSTANCE_FAILED");
             }
+
+            delete this.onEnterFrame;
+        } else if (_global.unloadGuardSameInstanceTicks >= 18
+            && _global.unloadGuardSameInstancePhase != 2) {
+            trace("UNLOAD_EVENT_GUARD_SAME_INSTANCE_TIMEOUT"
+                + " phase=" + _global.unloadGuardSameInstancePhase
+                + " frame=" + this._currentframe
+                + " target totalframes=" + target._totalframes);
+            delete this.onEnterFrame;
         }
     };
 }
