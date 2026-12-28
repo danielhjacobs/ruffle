@@ -15,18 +15,18 @@ if (_global.unloadGuardSameInstancePhase == undefined) {
     originalTarget.fixtureMarker = _global.unloadGuardSameInstanceMarker;
     _global.unloadGuardSameInstanceTarget = originalTarget;
     _global.unloadGuardSameInstanceDepth = originalTarget.getDepth();
+    trace("original target depth=" + _global.unloadGuardSameInstanceDepth);
 
-    // These handlers make the first removal delayed. The onUnload callback
-    // restores the pending clip to its original timeline depth before
-    // rewinding, so the rewind's final PlaceObject finds this exact instance.
     MovieClip.prototype.onLoad = function() {
-        if (this._name == "target") {
+        if (this._name == "target"
+            && _global.unloadGuardSameInstanceUnloadCalls >= 1) {
             _global.unloadGuardSameInstanceLoadCalls++;
             trace("target onLoad "
                 + _global.unloadGuardSameInstanceLoadCalls
                 + " same="
                 + (this == _global.unloadGuardSameInstanceTarget)
-                + " marker=" + this.fixtureMarker);
+                + " marker=" + this.fixtureMarker
+                + " depth=" + this.getDepth());
         }
     };
 
@@ -41,11 +41,18 @@ if (_global.unloadGuardSameInstancePhase == undefined) {
             if (_global.unloadGuardSameInstanceUnloadCalls == 1) {
                 var parentClip = this._parent;
 
-                // queue_removal moves this pending clip to a negative depth.
-                // Put it back at the timeline depth without clearing its
-                // pending-removal flag, then rewind to frame 1.
-                this.swapDepths(_global.unloadGuardSameInstanceDepth);
-                trace("restored pending depth=" + this.getDepth());
+                // A pending-removal child is at a negative timeline depth.
+                // Put a temporary sibling at its former depth and swap with
+                // that object, preserving this exact MovieClip instance.
+                var placeholder = parentClip.createEmptyMovieClip(
+                    "depthRestorer",
+                    _global.unloadGuardSameInstanceDepth
+                );
+                trace("placeholder depth before swap=" + placeholder.getDepth());
+                this.swapDepths(placeholder);
+                trace("target depth after swap=" + this.getDepth());
+                trace("placeholder depth after swap=" + placeholder.getDepth());
+
                 parentClip.gotoAndStop(1);
 
                 var restored = parentClip["target"];
@@ -61,9 +68,6 @@ if (_global.unloadGuardSameInstancePhase == undefined) {
                 trace("marker after reactivation="
                     + (restored == undefined ? "missing" : restored.fixtureMarker));
 
-                // Remove the reactivated instance again before the first
-                // delayed-removal ClearAvm1UnloadEvent action can run. This
-                // checks that reactivation itself reset the unload-event guard.
                 parentClip.gotoAndStop(2);
             }
         }
@@ -77,8 +81,6 @@ if (_global.unloadGuardSameInstancePhase == undefined) {
         } else {
             _global.unloadGuardSameInstanceTicks++;
 
-            // Delayed removal and its event actions run after the synchronous
-            // goto/onUnload/onLoad sequence above.
             if (_global.unloadGuardSameInstanceTicks >= 8) {
                 var targetRemoved = this["target"] == undefined;
                 trace("load callbacks=" + _global.unloadGuardSameInstanceLoadCalls);
