@@ -1924,6 +1924,11 @@ impl<'gc> MovieClip<'gc> {
                 // If it's a rewind, we removed any dead children above, so we always
                 // modify the previous child.
                 (_, Some(prev_child), true) => {
+                    // A MovieClip that is unloaded between two placements keeps
+                    // its native transform when the parent timeline is rewound.
+                    // Capture it before applying the rewind placement: an omitted
+                    // PlaceObject matrix must not reset the script-set transform.
+                    let previous_matrix = prev_child.base().matrix();
                     prev_child.apply_place_object(context, &params.place_object);
 
                     // A clip removed by an intermediate frame can survive a
@@ -1940,6 +1945,10 @@ impl<'gc> MovieClip<'gc> {
 
                         if let Some(movie_clip) = prev_child.as_movie_clip() {
                             movie_clip.event_dispatch(context, ClipEvent::Load);
+                        }
+
+                        if params.place_object.matrix.is_none() {
+                            prev_child.set_matrix(previous_matrix);
                         }
                     }
                 }
