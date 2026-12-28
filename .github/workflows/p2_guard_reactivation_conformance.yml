@@ -1,0 +1,21 @@
+name: P2 pending-removal reactivation conformance
+
+on:
+  push:
+    branches:
+      - validate/p2-guard-reactivation-head
+    paths:
+      - "tests/tests/swfs/avm1/unload_event_guard_reactivation/**"
+      - ".github/workflows/p2_guard_reactivation_conformance.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@flash-player-conformance
+    with:
+      test_path: avm1/unload_event_guard_reactivation
+      flash_completion_marker: P2_UNLOAD_EVENT_REACTIVATION_COMPLETE
+      checkout_ref: validate/p2-guard-reactivation-head
+      artifact_suffix: p2-reactivation-head
