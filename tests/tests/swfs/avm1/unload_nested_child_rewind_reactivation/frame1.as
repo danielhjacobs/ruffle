@@ -2,7 +2,6 @@ if (_global.p2NestedChildRewindInitialized != true) {
     _global.p2NestedChildRewindInitialized = true;
     _global.p2NestedChildRewindUnloads = 0;
     _global.p2NestedChildRewindChildUnloads = 0;
-    _global.p2NestedChildRewindLoads = 0;
     _global.p2NestedChildRewindTicks = 0;
     _global.p2NestedChildRewindRoot = this;
 
@@ -11,46 +10,36 @@ if (_global.p2NestedChildRewindInitialized != true) {
 
     var sentinel = target.createEmptyMovieClip("nativeSentinel", 7);
     sentinel.fixtureMarker = "original-nested-child";
-    sentinel.onUnload = function() {
-        _global.p2NestedChildRewindChildUnloads =
-            _global.p2NestedChildRewindChildUnloads + 1;
-        trace("nested child onUnload "
-            + _global.p2NestedChildRewindChildUnloads
-            + " marker=" + this.fixtureMarker
-            + " depth=" + this.getDepth()
-            + " parentDepth=" + this._parent.getDepth());
-
-        if (_global.p2NestedChildRewindChildUnloads == 1) {
-            trace("nested child rewinds root: begin");
-            _global.p2NestedChildRewindRoot.gotoAndStop(2);
-            var restored = _global.p2NestedChildRewindRoot["target"];
-            trace("nested child rewind returned rootFrame="
-                + _global.p2NestedChildRewindRoot._currentframe);
-            trace("restored parent present=" + (restored != undefined));
-            trace("restored parent depth="
-                + (restored == undefined ? "missing" : restored.getDepth()));
-            trace("restored parent marker="
-                + (restored == undefined ? "missing" : restored.fixtureMarker));
-            trace("restored child marker="
-                + (restored == undefined || restored.nativeSentinel == undefined
-                    ? "missing"
-                    : restored.nativeSentinel.fixtureMarker));
-        }
-    };
-
-    MovieClip.prototype.onLoad = function() {
-        if (this._name == "target") {
-            _global.p2NestedChildRewindLoads =
-                _global.p2NestedChildRewindLoads + 1;
-            trace("parent onLoad "
-                + _global.p2NestedChildRewindLoads
-                + " marker=" + this.fixtureMarker
-                + " depth=" + this.getDepth());
-        }
-    };
+    trace("frame 1 initialized parent depth=" + target.getDepth()
+        + " child=" + sentinel.fixtureMarker);
 
     MovieClip.prototype.onUnload = function() {
-        if (this._name == "target") {
+        if (this._name == "nativeSentinel") {
+            _global.p2NestedChildRewindChildUnloads =
+                _global.p2NestedChildRewindChildUnloads + 1;
+            trace("nested child onUnload "
+                + _global.p2NestedChildRewindChildUnloads
+                + " marker=" + this.fixtureMarker
+                + " depth=" + this.getDepth()
+                + " parentDepth=" + this._parent.getDepth());
+
+            if (_global.p2NestedChildRewindChildUnloads == 1) {
+                trace("nested child rewinds root: begin");
+                _global.p2NestedChildRewindRoot.gotoAndStop(2);
+                var restored = _global.p2NestedChildRewindRoot["target"];
+                trace("nested child rewind returned rootFrame="
+                    + _global.p2NestedChildRewindRoot._currentframe);
+                trace("restored parent present=" + (restored != undefined));
+                trace("restored parent depth="
+                    + (restored == undefined ? "missing" : restored.getDepth()));
+                trace("restored parent marker="
+                    + (restored == undefined ? "missing" : restored.fixtureMarker));
+                trace("restored child marker="
+                    + (restored == undefined || restored.nativeSentinel == undefined
+                        ? "missing"
+                        : restored.nativeSentinel.fixtureMarker));
+            }
+        } else if (this._name == "target") {
             _global.p2NestedChildRewindUnloads =
                 _global.p2NestedChildRewindUnloads + 1;
             trace("parent onUnload "
@@ -90,7 +79,6 @@ if (_global.p2NestedChildRewindInitialized != true) {
             trace("nested child unload callbacks="
                 + _global.p2NestedChildRewindChildUnloads);
             trace("parent unload callbacks=" + _global.p2NestedChildRewindUnloads);
-            trace("parent load callbacks=" + _global.p2NestedChildRewindLoads);
             trace("P2_NESTED_CHILD_REWIND_PROBE_COMPLETE");
             delete this.onEnterFrame;
         }
