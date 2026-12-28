@@ -1,0 +1,18 @@
+name: P2 nested-child ancestor rewind probe
+
+on:
+  push:
+    branches:
+      - validate/p2-nested-child-rewind-probe
+
+permissions:
+  contents: read
+
+jobs:
+  flash-conformance:
+    uses: ./.github/workflows/flash_player_conformance.yml
+    with:
+      test_path: avm1/unload_nested_child_rewind_reactivation
+      flash_completion_marker: P2_NESTED_CHILD_REWIND_PROBE_COMPLETE
+      checkout_ref: ${{ github.sha }}
+      artifact_suffix: p2-nested-child-rewind
