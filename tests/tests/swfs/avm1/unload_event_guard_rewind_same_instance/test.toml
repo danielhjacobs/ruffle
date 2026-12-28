@@ -4,3 +4,4 @@ num_ticks = 30 # Allow unload, rewind, and identity assertions to complete
 type = "Swfasm"
 source = "test.swfasm"
 target = "test.swf"
+
