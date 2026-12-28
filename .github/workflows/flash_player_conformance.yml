@@ -57,7 +57,7 @@ jobs:
     env:
       FEATURES: lzma,jpegxr,imgtests,freetype
       TEST_PATH: ${{ inputs.test_path || 'avm1/moviecliploader_unload_start_baseline' }}
-      FLASH_COMPLETION_MARKER: ${{ inputs.flash_completion_marker || 'MOVIECLIPLOADER_UNLOAD_IN_LOAD_START_COMPLETE' }}
+      FLASH_COMPLETION_MARKER: ${{ inputs.flash_completion_marker }}
       CHECKOUT_REF: ${{ inputs.checkout_ref }}
       ARTIFACT_SUFFIX: ${{ inputs.artifact_suffix }}
       RESULT_DIR: target/flash-player-conformance
