@@ -1,22 +1,22 @@
 var originalTarget = _global.unloadGuardSameInstanceTarget;
 trace("target depth after RemoveObject2=" + originalTarget.getDepth());
 
-// At this point RemoveObject2 has marked the clip pending and moved it to a
-// negative depth, but delayed unload actions from this frame have not run.
-// Put a placeholder at its old positive AVM depth and swap the *same target*
-// back into that slot while it is still eligible for swapDepths.
+// At this point RemoveObject2 has moved the target to a negative depth.
+// Use the live placeholder as the receiver: MovieClip.swapDepths rejects
+// calls whose receiver is already marked removed. The target is still the
+// other operand, so this swaps the original MovieClip back to its old slot.
 var placeholder = this.createEmptyMovieClip(
     "depthRestorer",
     _global.unloadGuardSameInstanceDepth
 );
 trace("placeholder depth before swap=" + placeholder.getDepth());
-originalTarget.swapDepths(placeholder);
+placeholder.swapDepths(originalTarget);
 trace("target depth after swap=" + originalTarget.getDepth());
 trace("placeholder depth after swap=" + placeholder.getDepth());
 
 // Install this after the target's initial Load. The rewind should reuse the
 // pending target at the original timeline depth and dispatch Load to that
-// same MovieClip, which is what the retained reference and marker verify.
+// same MovieClip, which the retained reference and marker verify.
 MovieClip.prototype.onLoad = function() {
     if (this._name == "target") {
         _global.unloadGuardSameInstanceLoadCalls++;
