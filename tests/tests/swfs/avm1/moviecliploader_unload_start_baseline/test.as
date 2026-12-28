@@ -13,6 +13,9 @@ var listener = {};
 
 this.onEnterFrame = function() {
     frame++;
+    if (frame % 10 == 0) {
+        trace("waiting frame " + frame);
+    }
 
     if (initFrame >= 0 && frame - initFrame >= 20) {
         var loaded = target.loaded;
@@ -69,7 +72,7 @@ listener.onLoadError = function(clip, errorCode, httpStatus) {
 };
 
 loader.addListener(listener);
-loader.loadClip("child.swf", target);
+loader.loadClip("http://127.0.0.1:8765/child.swf", target);
 
 trace("loadClip returned");
 stop();
