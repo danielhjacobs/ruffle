@@ -1,0 +1,18 @@
+name: P2 onUnload rewind reactivation probe
+
+on:
+  push:
+    branches:
+      - validate/p2-onunload-rewind-probe
+
+permissions:
+  contents: read
+
+jobs:
+  flash-conformance:
+    uses: ./.github/workflows/flash_player_conformance.yml
+    with:
+      test_path: avm1/unload_onunload_rewind_reactivation
+      flash_completion_marker: P2_ONUNLOAD_REWIND_PROBE_COMPLETE
+      checkout_ref: ${{ github.sha }}
+      artifact_suffix: p2-onunload-rewind-probe
