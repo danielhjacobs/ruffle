@@ -1,0 +1,15 @@
+name: P2 pending-removal self swapDepths probe
+
+on:
+  push:
+    branches:
+      - validate/p2-pending-swap-depths
+
+jobs:
+  conformance:
+    uses: ./.github/workflows/flash_player_conformance.yml
+    with:
+      test_path: avm1/unload_pending_swap_depths
+      flash_completion_marker: P2_PENDING_SWAP_DEPTHS_COMPLETE
+      checkout_ref: validate/p2-pending-swap-depths
+      artifact_suffix: pending-swap-depths
