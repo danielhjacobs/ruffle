@@ -1,0 +1,57 @@
+name: Compile pending-body SWF outputs for PR 64
+
+on:
+  push:
+    branches:
+      - temp/compile-pending-body-swfs
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CARGO_INCREMENTAL: "1"
+      XDG_RUNTIME_DIR: ""
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 75d75497fa4c48eee6bf9a4c9163e2b4a1224ad8
+          fetch-depth: 0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+
+      - name: Cache Cargo output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "flash-player-conformance"
+
+      - name: Compile the pending-body fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_path="avm1/moviecliploader_unload_during_load_start_pending_body"
+          test_dir="tests/tests/swfs/${test_path}"
+          cargo testutils compile "${test_path}"
+          test -s "${test_dir}/test.swf"
+          test -s "${test_dir}/127.0.0.1/child.swf"
+          mkdir -p target/pending-body-swfs/avm1/moviecliploader_unload_during_load_start_pending_body/127.0.0.1
+          cp "${test_dir}/test.swf" target/pending-body-swfs/avm1/moviecliploader_unload_during_load_start_pending_body/test.swf
+          cp "${test_dir}/127.0.0.1/child.swf" target/pending-body-swfs/avm1/moviecliploader_unload_during_load_start_pending_body/127.0.0.1/child.swf
+          sha256sum target/pending-body-swfs/avm1/moviecliploader_unload_during_load_start_pending_body/test.swf target/pending-body-swfs/avm1/moviecliploader_unload_during_load_start_pending_body/127.0.0.1/child.swf
+
+      - name: Upload generated SWFs
+        uses: actions/upload-artifact@v7
+        with:
+          name: pending-body-generated-swfs
+          path: target/pending-body-swfs/
+          if-no-files-found: error
+          retention-days: 7
