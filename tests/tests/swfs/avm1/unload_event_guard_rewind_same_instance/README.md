@@ -1,20 +1,18 @@
-This fixture exercises the AVM1 rewind reactivation path, not merely reuse
-of a child that was never marked removed.
+This fixture exercises the AVM1 rewind reactivation path and checks
+that reactivation preserves the same MovieClip instance.
 
-The timeline child is placed at SWF depth 16385, which is AVM1 depth 1.
-Its `onUnload` handler makes removal delayed. During that first callback,
-the clip is at the temporary negative depth used for pending removals. The
-test creates a placeholder at the child's original positive AVM1 depth and
-swaps the pending clip with it, putting the exact pending instance back at
-SWF depth 16385 without clearing its pending-removal flag.
+The frame-1 child is placed at SWF depth 16385 (AVM1 depth 1) and receives
+a dynamic marker. Its `onUnload` handler makes the frame-2
+`RemoveObject2` use delayed removal. Frame 2 then has a `DoAction` tag
+immediately after `RemoveObject2`, so the script runs in the same frame
+before delayed unload actions are drained.
 
-The parent then rewinds to frame 1. Its final `PlaceObject2` finds the
-retained MovieClip at the same depth, allowing the rewind reactivation path
-to clear the removal flags and dispatch `onLoad`. The test retains the
-original MovieClip reference and a dynamic marker, and checks both after
-reactivation.
+That frame-2 action creates a placeholder at the child's original positive
+AVM1 depth and calls `swapDepths` on the retained original child, moving
+the exact pending instance back to the original timeline slot. It installs
+an `onLoad` handler and rewinds to frame 1.
 
-Finally, the test immediately advances to frame 2 again inside the first
-`onUnload` callback, before the delayed-removal cleanup can clear the
-unload-event guard. A second `onUnload` proves that reactivation reset the
-guard on the same instance.
+A passing Flash trace must show that `onLoad` runs on the retained object,
+that the current timeline child is strictly equal to the reference saved
+in `_global`, and that the dynamic marker survives. A recreated clip with
+the same symbol, name, or depth cannot satisfy these checks.
