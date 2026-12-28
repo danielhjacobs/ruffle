@@ -1,4 +1,4 @@
-num_ticks = 30 # Allow the unload and rewind checks to complete
+num_ticks = 30 # Allow unload, rewind, and identity assertions to complete
 
 [[compilers]]
 type = "Swfasm"
