@@ -147,11 +147,18 @@ jobs:
           from pathlib import Path
           from urllib.parse import urlsplit
 
-          child_swf = Path(os.environ["TEST_DIR"]) / "child.swf"
+          test_dir = Path(os.environ["TEST_DIR"])
+          child_swf = test_dir / "child.swf"
+
+          # TestNavigatorBackend maps HTTP hosts to directories under TEST_DIR.
+          fixture_child = test_dir / "127.0.0.1" / "child.swf"
+          fixture_child.parent.mkdir(parents=True, exist_ok=True)
+          fixture_child.write_bytes(child_swf.read_bytes())
 
           class Handler(BaseHTTPRequestHandler):
               def do_GET(self):
                   path = urlsplit(self.path).path
+                  delay_body = False
                   if path == "/healthz":
                       body = b"ok"
                       content_type = "text/plain"
@@ -162,11 +169,11 @@ jobs:
                               b'</cross-domain-policy>')
                       content_type = "text/x-cross-domain-policy"
                   elif path == "/child.swf":
-                      # Keep the SWF response outstanding while unloadMovie's
-                      # deferred operation runs after onLoadStart.
-                      time.sleep(5)
+                      # Send headers immediately, then delay the body so that
+                      # onLoadStart runs while the SWF content is still pending.
                       body = child_swf.read_bytes()
                       content_type = "application/x-shockwave-flash"
+                      delay_body = True
                   else:
                       self.send_error(404)
                       return
@@ -176,6 +183,8 @@ jobs:
                   self.send_header("Content-Length", str(len(body)))
                   self.send_header("Access-Control-Allow-Origin", "*")
                   self.end_headers()
+                  if delay_body:
+                      time.sleep(5)
                   self.wfile.write(body)
 
               def log_message(self, fmt, *args):
