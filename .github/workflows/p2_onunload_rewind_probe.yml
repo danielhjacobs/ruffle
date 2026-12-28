@@ -1,4 +1,4 @@
-name: P2 persistent-frame reactivation probe
+name: P2 pre-callback timeline rewind probe
 
 on:
   push:
@@ -12,7 +12,7 @@ jobs:
   flash-conformance:
     uses: ./.github/workflows/flash_player_conformance.yml
     with:
-      test_path: avm1/unload_onunload_persistent_frame_reactivation
-      flash_completion_marker: P2_PERSISTENT_FRAME_REACTIVATION_PROBE_COMPLETE
+      test_path: avm1/unload_onunload_rewind_before_handler
+      flash_completion_marker: P2_PRE_CALLBACK_REWIND_PROBE_COMPLETE
       checkout_ref: ${{ github.sha }}
-      artifact_suffix: p2-persistent-frame-reactivation
+      artifact_suffix: p2-pre-callback-rewind
