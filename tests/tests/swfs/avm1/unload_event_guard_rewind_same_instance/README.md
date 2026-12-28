@@ -10,3 +10,5 @@ native transform remains `137,91`.
 
 AVM1 MovieClip equality is path-based, so equality alone is not proof of native
 identity; the empty timeline and transform state are additional observations.
+
+The rewind must also preserve the original native transform when its placement tag omits a matrix.
