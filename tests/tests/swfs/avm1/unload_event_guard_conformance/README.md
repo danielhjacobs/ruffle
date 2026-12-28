@@ -1,5 +1,9 @@
-This diagnostic fixture is based on the pre-implementation base of PR #25656.
+This is the unload-event-guard regression test, separate from the native
+MovieClip-state-preservation test.
 
-The timeline-placed target is unloaded from frame 2, then the root timeline rewinds
-to frame 1 and attempts a second unload. State and callback counters live in
-_global because frame 1's DoAction executes again during the rewind.
+The first explicit unloadMovie() occurs before an onUnload handler is
+installed. After the unloaded child is restored by rewinding the parent
+timeline, the test installs onUnload on MovieClip.prototype and unloads the
+same timeline-placed child again. Flash must dispatch the newly installed
+handler once. This catches a stale unload-event guard carried across the
+script-state replacement/reactivation boundary.
