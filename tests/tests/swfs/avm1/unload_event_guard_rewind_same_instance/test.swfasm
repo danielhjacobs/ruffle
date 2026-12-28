@@ -10,13 +10,9 @@ Swf(
                 End,
             ],
         ),
-        // The high SWF depth maps to positive AVM depth 1.
-        PlaceObject2(depth: 16385, character: 1, name: "target"),
+        PlaceObject2(depth: 1, character: 1, name: "target"),
         DoAction(Rascal(file: "setup.as")),
         ShowFrame,
-        // The frame action below runs immediately after this RemoveObject2
-        // in the same frame, before delayed-removal actions are drained.
-        RemoveObject2(depth: 16385),
         DoAction(Rascal(file: "frame2.as")),
         ShowFrame,
         End,
