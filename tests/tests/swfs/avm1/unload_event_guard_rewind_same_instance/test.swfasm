@@ -10,13 +10,14 @@ Swf(
                 End,
             ],
         ),
-        // Use a high timeline depth so getDepth() is the positive AVM depth
-        // 1. This lets the unload handler recreate a temporary sibling at
-        // the original slot and swap the pending instance back into it.
+        // The high SWF depth maps to positive AVM depth 1.
         PlaceObject2(depth: 16385, character: 1, name: "target"),
         DoAction(Rascal(file: "setup.as")),
         ShowFrame,
+        // The frame action below runs immediately after this RemoveObject2
+        // in the same frame, before delayed-removal actions are drained.
         RemoveObject2(depth: 16385),
+        DoAction(Rascal(file: "frame2.as")),
         ShowFrame,
         End,
     ],
