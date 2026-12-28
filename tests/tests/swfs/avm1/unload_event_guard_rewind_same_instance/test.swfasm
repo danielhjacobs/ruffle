@@ -14,11 +14,9 @@ Swf(
         PlaceObject2(depth: 1, character: 1, name: "target"),
         DoAction(Rascal(file: "setup.as")),
         ShowFrame,
-        // Frame 2: remove it.
+        // Frame 2: remove it. Its onUnload handler makes this a delayed
+        // removal, leaving the same instance pending in the display list.
         RemoveObject2(depth: 1),
-        ShowFrame,
-        // Frame 3: place the same character at the same depth.
-        PlaceObject2(depth: 1, character: 1, name: "target"),
         ShowFrame,
         End,
     ],
