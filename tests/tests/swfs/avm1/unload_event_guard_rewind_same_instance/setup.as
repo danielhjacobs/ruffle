@@ -26,6 +26,8 @@ if (_global.unloadGuardSameInstancePhase == undefined) {
         } else if (_global.unloadGuardSameInstancePhase == 1
             && target._totalframes == 0) {
             _global.unloadGuardSameInstancePhase = 2;
+            trace("native transform immediately after unload="
+                + target._x + "," + target._y);
             trace("unload completed; rewind parent timeline");
 
             this.gotoAndStop(1);
