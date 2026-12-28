@@ -1924,12 +1924,21 @@ impl<'gc> MovieClip<'gc> {
                 // If it's a rewind, we removed any dead children above, so we always
                 // modify the previous child.
                 (_, Some(prev_child), true) => {
-                    // A MovieClip that is unloaded between two placements keeps
-                    // its native transform when the parent timeline is rewound.
-                    // Capture it before applying the rewind placement: an omitted
-                    // PlaceObject matrix must not reset the script-set transform.
+                    // An unloaded MovieClip keeps its native transform when the
+                    // parent timeline is rewound. The rewind parser fills omitted
+                    // PlaceObject properties with defaults, so preserve the matrix
+                    // when the original SWF tag did not specify one.
                     let previous_matrix = prev_child.base().matrix();
+                    let is_unloaded_movie_clip = prev_child
+                        .as_movie_clip()
+                        .is_some_and(|movie_clip| {
+                            movie_clip.0.avm1_unload_state.get().is_unloaded()
+                        });
                     prev_child.apply_place_object(context, &params.place_object);
+
+                    if is_unloaded_movie_clip && !params.matrix_was_specified {
+                        prev_child.set_matrix(previous_matrix);
+                    }
 
                     // A clip removed by an intermediate frame can survive a
                     // rewind because the final placement puts it back at the
@@ -1945,10 +1954,6 @@ impl<'gc> MovieClip<'gc> {
 
                         if let Some(movie_clip) = prev_child.as_movie_clip() {
                             movie_clip.event_dispatch(context, ClipEvent::Load);
-                        }
-
-                        if !params.matrix_was_specified {
-                            prev_child.set_matrix(previous_matrix);
                         }
                     }
                 }
