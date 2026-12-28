@@ -72,7 +72,7 @@ listener.onLoadError = function(clip, errorCode, httpStatus) {
 };
 
 loader.addListener(listener);
-loader.loadClip("http://127.0.0.1:8765/child.swf", target);
+loader.loadClip("http://127.0.0.1:8765/child.swf?debug-body-delay-ms=5000", target);
 
 trace("loadClip returned");
 stop();
