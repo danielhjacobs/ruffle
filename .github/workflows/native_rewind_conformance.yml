@@ -1,0 +1,18 @@
+name: Native MovieClip rewind conformance
+on:
+  push:
+    branches:
+      - validate/native-rewind-base-exact
+    paths:
+      - "tests/tests/swfs/avm1/unload_event_guard_rewind_same_instance/**"
+      - ".github/workflows/native_rewind_conformance.yml"
+permissions:
+  contents: read
+jobs:
+  conformance:
+    uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@flash-player-conformance
+    with:
+      test_path: avm1/unload_event_guard_rewind_same_instance
+      flash_completion_marker: UNLOAD_EVENT_GUARD_SAME_INSTANCE_COMPLETE
+      checkout_ref: validate/native-rewind-base-exact
+      artifact_suffix: native-state-base
