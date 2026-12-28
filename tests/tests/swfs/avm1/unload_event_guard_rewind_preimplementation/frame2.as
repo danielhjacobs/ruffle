@@ -1,2 +1,2 @@
 stop();
-trace("frame 2 reached");
+trace("frame 2 timeline action");
