@@ -1,14 +1,20 @@
+trace("P2_NESTED_FRAME1_BEGIN");
 if (_global.p2NestedChildRewindInitialized != true) {
+    trace("P2_NESTED_BEFORE_GLOBAL_SETUP");
     _global.p2NestedChildRewindInitialized = true;
     _global.p2NestedChildRewindUnloads = 0;
     _global.p2NestedChildRewindChildUnloads = 0;
     _global.p2NestedChildRewindTicks = 0;
     _global.p2NestedChildRewindRoot = this;
 
+    trace("P2_NESTED_BEFORE_TARGET_LOOKUP");
     var target = this["target"];
+    trace("P2_NESTED_TARGET_LOOKUP=" + target);
     target.fixtureMarker = "original-parent-instance";
 
+    trace("P2_NESTED_BEFORE_CHILD_CREATE");
     var sentinel = target.createEmptyMovieClip("nativeSentinel", 7);
+    trace("P2_NESTED_CHILD_CREATE=" + sentinel);
     sentinel.fixtureMarker = "original-nested-child";
     trace("frame 1 initialized parent depth=" + target.getDepth()
         + " child=" + sentinel.fixtureMarker);
