@@ -96,6 +96,7 @@ jobs:
               raise SystemExit("HTTP fixture server did not start")
           PY
 
+          export RUFFLE_FLASH_PLAYER_TRUST_PATH="$GITHUB_WORKSPACE/tests/tests/swfs/$TEST_PATH"
           cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \
             2>&1 | tee "$RESULT_DIR/flash-run.log"
           if [[ ! -f "tests/tests/swfs/$TEST_PATH/output.txt" ]] || \
