@@ -43,7 +43,7 @@ host.onEnterFrame = function() {
         trace("sibling saved reference depth=" + sibling.getDepth());
         trace("sibling marker=" + sibling.marker);
         trace("host.target exists=" + (host.target != undefined));
-        trace("P2_PENDING_SIBLING_SWAP_COMPLETE");
+        trace("P2_PENDING_SWAP_DEPTHS_COMPLETE");
 
         delete this.onEnterFrame;
         fscommand("quit");
