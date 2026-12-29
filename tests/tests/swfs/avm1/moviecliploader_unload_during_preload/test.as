@@ -61,7 +61,7 @@ listener.onLoadError = function(clip, errorCode, httpStatus) {
 
 loader.addListener(listener);
 loader.loadClip(
-    "127.0.0.1/child.swf?debug-body-delay-ms=20",
+    "http://127.0.0.1:8765/child.swf",
     target
 );
 trace("loadClip returned");
