@@ -1,0 +1,16 @@
+num_ticks = 150
+sleep_to_meet_frame_rate = true
+log_warnings = false
+
+[[compilers]]
+type = "Rascal"
+target = "test.swf"
+scripts = ["test.as"]
+swf_version = 8
+frame_rate = 30.0
+use_network = true
+
+[[compilers]]
+type = "Swfasm"
+source = "child.swfasm"
+target = "child.swf"
