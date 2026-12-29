@@ -25,11 +25,12 @@ listener.onLoadProgress = function(clip, loadedBytes, totalBytes) {
         + " clipLoaded=" + clip.loaded
         + " totalframes=" + clip._totalframes);
 
-    if (!unloadRequested) {
+    if (!unloadRequested && loadedBytes < totalBytes) {
         unloadRequested = true;
+        trace("onLoadProgress is partial: " + loadedBytes + " < " + totalBytes);
         if (typeof clip.unloadMovie == "function") {
             clip.unloadMovie();
-            trace("unloadMovie invoked from onLoadProgress frame=" + frame);
+            trace("unloadMovie invoked from partial onLoadProgress frame=" + frame);
         } else {
             trace("onLoadProgress target has no unloadMovie method");
         }
