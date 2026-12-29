@@ -2522,6 +2522,7 @@ impl<'gc> MovieClip<'gc> {
 
         // A newer unloadMovie request takes precedence over outstanding
         // AVM1 loads targeting this clip.
+        println!("MCLDBG begin unload: already_pending={} loading_into={}", state.is_pending(), context.load_manager.is_loading_into(self.into()));
         context.load_manager.cancel_avm1_loads_into(self.into());
 
         let generation = self.0.avm1_unload_generation.get().wrapping_add(1);
@@ -2581,7 +2582,9 @@ impl<'gc> MovieClip<'gc> {
         } else {
             let movie_clip = MovieClipHandle::stash(activation.context, self);
 
-            if activation.context.load_manager.is_loading_into(self.into()) {
+            let loading_into = activation.context.load_manager.is_loading_into(self.into());
+            println!("MCLDBG schedule unload: loading_into={} frame_end={} frame_action={}", loading_into, frame_end_actions_running, frame_action_running);
+            if loading_into {
                 // An unload from MovieClipLoader.onLoadStart must not overtake the
                 // next preload pass, which reports the load's progress before completion.
                 activation
@@ -2686,6 +2689,7 @@ impl<'gc> MovieClip<'gc> {
     }
 
     fn perform_avm1_unload_movie_target(self, context: &mut UpdateContext<'gc>, generation: u32) {
+        println!("MCLDBG perform unload target: generation={} pending={} removed={} pending_removal={}", generation, self.0.avm1_unload_state.get().is_pending(), self.avm1_removed(), self.avm1_pending_removal());
         if self.0.avm1_unload_generation.get() != generation
             || !self.0.avm1_unload_state.get().is_pending()
         {
