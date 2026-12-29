@@ -6,15 +6,19 @@ on:
       - validate/mcl-assets-runner
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   compile:
     runs-on: ubuntu-24.04
     env:
       TEST_PATH: avm1/moviecliploader_unload_during_incremental_preload
+      FIXTURE_DIR: tests/tests/swfs/avm1/moviecliploader_unload_during_incremental_preload
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          persist-credentials: true
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -35,12 +39,25 @@ jobs:
           mkdir -p target/mcl-fixture
           cargo testutils compile "$TEST_PATH" 2>&1 | tee target/mcl-fixture/compile.log
 
+      - name: Commit generated SWFs to the fixture branch
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$FIXTURE_DIR/test.swf" "$FIXTURE_DIR/child.swf"
+          if ! git diff --cached --quiet; then
+            git commit -m "tests: Add compiled incremental preload SWFs"
+            git push origin "HEAD:$HEAD_REF"
+          fi
+
       - name: Upload compiled fixture assets
         uses: actions/upload-artifact@v7
         with:
           name: mcl-incremental-preload-compiled-assets
           path: |
-            tests/tests/swfs/avm1/moviecliploader_unload_during_incremental_preload/test.swf
-            tests/tests/swfs/avm1/moviecliploader_unload_during_incremental_preload/child.swf
+            ${{ env.FIXTURE_DIR }}/test.swf
+            ${{ env.FIXTURE_DIR }}/child.swf
             target/mcl-fixture/compile.log
           if-no-files-found: error
