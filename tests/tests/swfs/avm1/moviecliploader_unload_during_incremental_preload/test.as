@@ -118,5 +118,3 @@ this.onEnterFrame = function() {
         delete this.onEnterFrame;
     }
 };
-
-stop();
