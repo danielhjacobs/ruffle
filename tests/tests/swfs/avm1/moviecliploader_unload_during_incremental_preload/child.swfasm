@@ -2,7 +2,7 @@ Swf(
     version: 8,
     frame_rate: 30.0,
     tags: [
-        FileAttributes(),
+        FileAttributes(use_network_sandbox: true),
         DoAction(Rascal(file: "child.as")),
         ShowFrame,
         FrameLabel("frame00002_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"),
