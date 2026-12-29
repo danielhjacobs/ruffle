@@ -2,11 +2,12 @@ trace("MovieClipLoader unload during incremental preload");
 stop();
 
 var frame = 0;
+var progressCount = 0;
 var unloadRequested = false;
+var completeProgressReceived = false;
 var completeReceived = false;
 var initReceived = false;
 var errorReceived = false;
-var completeProgressReceived = false;
 
 var target = this.createEmptyMovieClip("target", 1);
 var loader = new MovieClipLoader();
@@ -17,20 +18,29 @@ listener.onLoadStart = function(clip) {
 };
 
 listener.onLoadProgress = function(clip, loadedBytes, totalBytes) {
-    if (!unloadRequested && totalBytes > 0 && loadedBytes < totalBytes) {
-        unloadRequested = true;
-        trace("onLoadProgress partial");
-        if (typeof clip.unloadMovie == "function") {
-            clip.unloadMovie();
-            trace("unloadMovie returned from partial onLoadProgress");
+    progressCount++;
+
+    if (progressCount == 1) {
+        if (totalBytes > 0 && loadedBytes < totalBytes) {
+            trace("onLoadProgress partial");
         } else {
-            trace("onLoadProgress target has no unloadMovie method");
+            trace("onLoadProgress first callback was not partial");
         }
     }
 
     if (!completeProgressReceived && totalBytes > 0 && loadedBytes >= totalBytes) {
         completeProgressReceived = true;
         trace("onLoadProgress complete");
+    }
+
+    if (!unloadRequested && loadedBytes < totalBytes) {
+        unloadRequested = true;
+        if (typeof clip.unloadMovie == "function") {
+            clip.unloadMovie();
+            trace("unloadMovie returned from partial onLoadProgress");
+        } else {
+            trace("onLoadProgress target has no unloadMovie method");
+        }
     }
 };
 
