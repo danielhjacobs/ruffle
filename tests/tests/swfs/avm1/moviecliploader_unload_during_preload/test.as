@@ -2,10 +2,12 @@ trace("MovieClipLoader unload during incremental preload");
 stop();
 
 var frame = 0;
+var progressCount = 0;
 var unloadRequested = false;
 var completeReceived = false;
 var initReceived = false;
 var errorReceived = false;
+var initFrame = -1;
 
 var target = this.createEmptyMovieClip("target", 1);
 var loader = new MovieClipLoader();
@@ -16,6 +18,8 @@ listener.onLoadStart = function(clip) {
 };
 
 listener.onLoadProgress = function(clip, loadedBytes, totalBytes) {
+    progressCount++;
+
     if (!unloadRequested && loadedBytes < totalBytes) {
         unloadRequested = true;
         trace("onLoadProgress partial");
@@ -35,6 +39,7 @@ listener.onLoadComplete = function(clip, httpStatus) {
 
 listener.onLoadInit = function(clip) {
     initReceived = true;
+    initFrame = frame;
     trace("onLoadInit marker=" + clip.childMarker
         + " totalframes=" + clip._totalframes);
 };
