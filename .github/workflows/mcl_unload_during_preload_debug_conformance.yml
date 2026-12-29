@@ -72,6 +72,30 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          SERVER_SCRIPT="tests/tests/swfs/$TEST_PATH/server.py"
+          SERVER_LOG="$RESULT_DIR/http-server.log"
+          python3 "$SERVER_SCRIPT" > "$SERVER_LOG" 2>&1 &
+          SERVER_PID=$!
+          cleanup() {
+            kill "$SERVER_PID" 2>/dev/null || true
+            wait "$SERVER_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          python3 - <<'PY'
+          import socket
+          import time
+
+          for _ in range(50):
+              try:
+                  with socket.create_connection(("127.0.0.1", 8765), timeout=0.2):
+                      break
+              except OSError:
+                  time.sleep(0.1)
+          else:
+              raise SystemExit("HTTP fixture server did not start")
+          PY
+
           cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \
             2>&1 | tee "$RESULT_DIR/flash-run.log"
           if [[ ! -f "tests/tests/swfs/$TEST_PATH/output.txt" ]] || \
