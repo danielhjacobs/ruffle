@@ -96,9 +96,7 @@ jobs:
               raise SystemExit("HTTP fixture server did not start")
           PY
 
-          sudo install -d /etc/adobe/FlashPlayerTrust
-          printf '%s\n' "$GITHUB_WORKSPACE/tests/tests/swfs/$TEST_PATH" | \
-            sudo tee /etc/adobe/FlashPlayerTrust/ruffle-conformance.cfg >/dev/null
+          export RUFFLE_FLASH_PLAYER_URL="http://127.0.0.1:8765/test.swf"
           cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \
             2>&1 | tee "$RESULT_DIR/flash-run.log"
           if [[ ! -f "tests/tests/swfs/$TEST_PATH/output.txt" ]] || \
