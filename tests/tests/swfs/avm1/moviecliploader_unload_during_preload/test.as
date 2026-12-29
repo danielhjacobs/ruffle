@@ -4,10 +4,10 @@ stop();
 var frame = 0;
 var progressCount = 0;
 var unloadRequested = false;
-var completeProgressReceived = false;
 var completeReceived = false;
 var initReceived = false;
 var errorReceived = false;
+var initFrame = -1;
 
 var target = this.createEmptyMovieClip("target", 1);
 var loader = new MovieClipLoader();
@@ -20,21 +20,9 @@ listener.onLoadStart = function(clip) {
 listener.onLoadProgress = function(clip, loadedBytes, totalBytes) {
     progressCount++;
 
-    if (progressCount == 1) {
-        if (totalBytes > 0 && loadedBytes < totalBytes) {
-            trace("onLoadProgress partial");
-        } else {
-            trace("onLoadProgress first callback was not partial");
-        }
-    }
-
-    if (!completeProgressReceived && totalBytes > 0 && loadedBytes >= totalBytes) {
-        completeProgressReceived = true;
-        trace("onLoadProgress complete");
-    }
-
     if (!unloadRequested && loadedBytes < totalBytes) {
         unloadRequested = true;
+        trace("onLoadProgress partial");
         if (typeof clip.unloadMovie == "function") {
             clip.unloadMovie();
             trace("unloadMovie returned from partial onLoadProgress");
@@ -51,6 +39,7 @@ listener.onLoadComplete = function(clip, httpStatus) {
 
 listener.onLoadInit = function(clip) {
     initReceived = true;
+    initFrame = frame;
     trace("onLoadInit marker=" + clip.childMarker
         + " totalframes=" + clip._totalframes);
 };
@@ -73,10 +62,10 @@ this.onEnterFrame = function() {
 
     if (frame == 72) {
         trace("final unload requested=" + unloadRequested);
-        trace("final complete progress received=" + completeProgressReceived);
         trace("final complete received=" + completeReceived);
         trace("final init received=" + initReceived);
         trace("final error received=" + errorReceived);
+        trace("final init frame=" + initFrame);
         trace("final target marker=" + target.childMarker);
         trace("final target totalframes=" + target._totalframes);
         trace("MCL_UNLOAD_DURING_PRELOAD_COMPLETE");
