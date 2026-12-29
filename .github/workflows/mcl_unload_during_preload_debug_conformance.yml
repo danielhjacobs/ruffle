@@ -96,7 +96,7 @@ jobs:
               raise SystemExit("HTTP fixture server did not start")
           PY
 
-          export RUFFLE_FLASH_PLAYER_URL="http://127.0.0.1:8765/test.swf"
+          export RUFFLE_FLASH_PLAYER_TRUST_PATH="$GITHUB_WORKSPACE/tests/tests/swfs/$TEST_PATH"
           cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \
             2>&1 | tee "$RESULT_DIR/flash-run.log"
           if [[ ! -f "tests/tests/swfs/$TEST_PATH/output.txt" ]] || \
@@ -146,14 +146,21 @@ jobs:
             echo "Flash Player did not dispatch MovieClipLoader.onLoadStart." >&2
             exit 1
           }
-          grep -Fq "onLoadProgress is partial:" "$OUTPUT" || {
-            echo "Flash Player did not report a partial-load progress callback." >&2
-            exit 1
-          }
-          grep -Fq "unloadMovie invoked from partial onLoadProgress" "$OUTPUT" || {
-            echo "Flash Player could not invoke unloadMovie from partial onLoadProgress." >&2
-            exit 1
-          }
+          python3 - "$OUTPUT" <<'PY'
+          import re
+          import sys
+
+          lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+          progress_index = next((i for i, line in enumerate(lines) if "onLoadProgress frame=" in line), None)
+          if progress_index is None:
+              raise SystemExit("Flash Player did not dispatch onLoadProgress.")
+          match = re.search(r"loadedBytes=(\d+).*totalBytes=(\d+)", lines[progress_index])
+          if not match or int(match.group(1)) >= int(match.group(2)):
+              raise SystemExit("The first Flash progress callback was not partial.")
+          unload_index = next((i for i, line in enumerate(lines) if "unloadMovie invoked from onLoadProgress" in line), None)
+          if unload_index is None or unload_index < progress_index:
+              raise SystemExit("unloadMovie was not invoked from the partial progress callback.")
+          PY
           if grep -Fq "*** Security Sandbox Violation ***" "$OUTPUT"; then
             echo "Flash Player fixture is not in the trusted sandbox." >&2
             exit 1
