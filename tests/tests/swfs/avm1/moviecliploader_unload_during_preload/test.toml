@@ -3,7 +3,6 @@ sleep_to_meet_frame_rate = true
 # The conformance runner uses an exhausted preload budget; a 1 ms tick avoids
 # adding many minutes of artificial sleeping while still yielding each pass.
 tick_rate = 1.0
-log_warnings = true
 
 [[compilers]]
 type = "Rascal"
@@ -11,7 +10,7 @@ target = "test.swf"
 scripts = ["test.as"]
 swf_version = 8
 frame_rate = 12.0
-use_network = true
+use_network = false
 
 [[compilers]]
 type = "Swfasm"

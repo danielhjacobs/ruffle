@@ -62,21 +62,6 @@ impl PlayerEnvironment {
         };
         fs::write(home.join("mm.cfg"), config).unwrap();
 
-        // Trust only this fixture directory so its local parent SWF can load
-        // the HTTP child movie. Each Flash test gets its own temporary HOME.
-        if wine.is_none()
-            && let Some(trusted_path) = std::env::var_os("RUFFLE_FLASH_PLAYER_TRUST_PATH")
-        {
-            let trusted_path = PathBuf::from(trusted_path).canonicalize().unwrap();
-            let trust_dir = home.join(".macromedia/#Security/FlashPlayerTrust");
-            fs::create_dir_all(&trust_dir).unwrap();
-            fs::write(
-                trust_dir.join("ruffle-conformance.cfg"),
-                format!("{}\n", trusted_path.display()),
-            )
-            .unwrap();
-        }
-
         Self {
             player: player.path.clone(),
             log_file,
