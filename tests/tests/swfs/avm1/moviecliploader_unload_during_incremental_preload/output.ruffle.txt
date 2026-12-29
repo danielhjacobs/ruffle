@@ -1,0 +1,20 @@
+MovieClipLoader unload during incremental preload
+loadClip returned
+onLoadStart
+onLoadProgress partial
+unloadMovie returned from partial onLoadProgress
+onLoadComplete
+onLoadInit marker=undefined totalframes=0
+poll
+poll
+poll
+poll
+poll
+poll
+final unload requested=true
+final complete received=true
+final init received=true
+final error received=false
+final target marker=undefined
+final target totalframes=0
+MCL_UNLOAD_DURING_PRELOAD_COMPLETE
