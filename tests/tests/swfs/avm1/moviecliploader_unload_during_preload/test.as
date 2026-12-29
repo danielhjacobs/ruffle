@@ -19,11 +19,13 @@ listener.onLoadStart = function(clip) {
 
 listener.onLoadProgress = function(clip, loadedBytes, totalBytes) {
     progressCount++;
-    trace("onLoadProgress frame=" + frame
-        + " loadedBytes=" + loadedBytes
-        + " totalBytes=" + totalBytes
-        + " clipLoaded=" + clip.loaded
-        + " totalframes=" + clip._totalframes);
+    if (progressCount == 1 || loadedBytes >= totalBytes) {
+        trace("onLoadProgress frame=" + frame
+            + " loadedBytes=" + loadedBytes
+            + " totalBytes=" + totalBytes
+            + " clipLoaded=" + clip.loaded
+            + " totalframes=" + clip._totalframes);
+    }
 
     if (!unloadRequested && loadedBytes < totalBytes) {
         unloadRequested = true;
@@ -81,7 +83,7 @@ this.onEnterFrame = function() {
     }
 
     if (frame == 72) {
-        trace("final progress callbacks=" + progressCount);
+        trace("final progress observed=" + (progressCount > 0));
         trace("final unload requested=" + unloadRequested);
         trace("final complete received=" + completeReceived);
         trace("final init received=" + initReceived);
