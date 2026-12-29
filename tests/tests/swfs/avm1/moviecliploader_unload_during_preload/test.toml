@@ -1,8 +1,5 @@
 num_ticks = 84
-sleep_to_meet_frame_rate = true
-# The conformance runner uses an exhausted preload budget; a 1 ms tick avoids
-# adding many minutes of artificial sleeping while still yielding each pass.
-tick_rate = 1.0
+sleep_to_meet_frame_rate = false
 
 [[compilers]]
 type = "Rascal"
