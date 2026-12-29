@@ -1,4 +1,4 @@
-num_ticks = 150
+num_ticks = 230
 sleep_to_meet_frame_rate = true
 log_warnings = false
 

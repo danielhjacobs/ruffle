@@ -12,7 +12,7 @@ var partialPreloadObserved = false;
 
 var target = this.createEmptyMovieClip("target", 1);
 target.onUnload = function() {
-    trace("target onUnload");
+    trace("target onUnload; explicitUnloadRequested=" + unloadRequested);
 };
 
 function requestUnload(clip, source, framesLoaded, totalFrames, loadedBytes, totalBytes) {
@@ -45,11 +45,9 @@ listener.onLoadProgress = function(clip, loadedBytes, totalBytes) {
         progressAfterUnload++;
     }
 
-    if (progressCount <= 4) {
-        trace("onLoadProgress " + progressCount
-            + ": bytes=" + loadedBytes + "/" + totalBytes
-            + " frames=" + clip._framesloaded + "/" + clip._totalframes);
-    }
+    trace("onLoadProgress " + progressCount
+        + ": bytes=" + loadedBytes + "/" + totalBytes
+        + " frames=" + clip._framesloaded + "/" + clip._totalframes);
 
     if (!unloadRequested
         && clip._totalframes > 100
@@ -90,6 +88,17 @@ trace("loadClip returned");
 this.onEnterFrame = function() {
     frame++;
 
+    if (frame % 30 == 0) {
+        trace("poll frame=" + frame
+            + " progress=" + progressCount
+            + " complete=" + completeReceived
+            + " init=" + initReceived
+            + " error=" + errorReceived
+            + " marker=" + target.loadedMarker
+            + " loaded=" + target._framesloaded
+            + " totalframes=" + target._totalframes);
+    }
+
     if (!unloadRequested
         && target._totalframes > 100
         && target._framesloaded > 0
@@ -104,7 +113,7 @@ this.onEnterFrame = function() {
         );
     }
 
-    if (frame == 120) {
+    if (frame == 210) {
         trace("summary progress callbacks=" + progressCount);
         trace("summary progress callbacks after unload=" + progressAfterUnload);
         trace("summary complete received=" + completeReceived);
