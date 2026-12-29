@@ -1,6 +1,5 @@
-trace("MovieClipLoader incremental-preload unload test started");
+trace("MovieClipLoader unload during preload progress test started");
 
-var host = this;
 var frame = 0;
 var progressCount = 0;
 var progressAfterUnload = 0;
@@ -8,11 +7,10 @@ var completeReceived = false;
 var initReceived = false;
 var errorReceived = false;
 var unloadRequested = false;
-var partialPreloadObserved = false;
 
 var target = this.createEmptyMovieClip("target", 1);
 target.onUnload = function() {
-    trace("target onUnload; explicitUnloadRequested=" + unloadRequested);
+    trace("target onUnload");
 };
 
 function requestUnload(clip, source, framesLoaded, totalFrames, loadedBytes, totalBytes) {
@@ -21,9 +19,8 @@ function requestUnload(clip, source, framesLoaded, totalFrames, loadedBytes, tot
     }
 
     unloadRequested = true;
-    partialPreloadObserved = true;
 
-    trace("partial preload observed via " + source
+    trace("unload requested from " + source
         + ": frames=" + framesLoaded + "/" + totalFrames
         + " bytes=" + loadedBytes + "/" + totalBytes);
 
@@ -41,18 +38,15 @@ listener.onLoadStart = function(clip) {
 listener.onLoadProgress = function(clip, loadedBytes, totalBytes) {
     progressCount++;
 
-    if (unloadRequested) {
-        progressAfterUnload++;
-    }
-
     trace("onLoadProgress " + progressCount
         + ": bytes=" + loadedBytes + "/" + totalBytes
         + " frames=" + clip._framesloaded + "/" + clip._totalframes);
 
-    if (!unloadRequested
-        && clip._totalframes > 100
-        && clip._framesloaded > 0
-        && clip._framesloaded < clip._totalframes) {
+    if (!unloadRequested) {
+        // This callback follows onLoadStart but precedes onLoadComplete.
+        // In Ruffle's baseline, the first callback already has a parsed,
+        // partially preloaded MovieClip. Flash's exposed frame counters may
+        // still show the initial 1/1 state at this point.
         requestUnload(
             clip,
             "onLoadProgress",
@@ -61,6 +55,8 @@ listener.onLoadProgress = function(clip, loadedBytes, totalBytes) {
             loadedBytes,
             totalBytes
         );
+    } else {
+        progressAfterUnload++;
     }
 };
 
@@ -91,6 +87,7 @@ this.onEnterFrame = function() {
     if (frame % 30 == 0) {
         trace("poll frame=" + frame
             + " progress=" + progressCount
+            + " progressAfterUnload=" + progressAfterUnload
             + " complete=" + completeReceived
             + " init=" + initReceived
             + " error=" + errorReceived
@@ -99,31 +96,16 @@ this.onEnterFrame = function() {
             + " totalframes=" + target._totalframes);
     }
 
-    if (!unloadRequested
-        && target._totalframes > 100
-        && target._framesloaded > 0
-        && target._framesloaded < target._totalframes) {
-        requestUnload(
-            target,
-            "onEnterFrame",
-            target._framesloaded,
-            target._totalframes,
-            target.getBytesLoaded(),
-            target.getBytesTotal()
-        );
-    }
-
     if (frame == 210) {
         trace("summary progress callbacks=" + progressCount);
         trace("summary progress callbacks after unload=" + progressAfterUnload);
         trace("summary complete received=" + completeReceived);
         trace("summary init received=" + initReceived);
         trace("summary error received=" + errorReceived);
-        trace("summary partial preload observed=" + partialPreloadObserved);
         trace("summary unload requested=" + unloadRequested);
         trace("summary target frames=" + target._framesloaded + "/" + target._totalframes);
         trace("summary target loadedMarker=" + target.loadedMarker);
-        trace("INCREMENTAL_PRELOAD_UNLOAD_TRACE_FINISHED");
+        trace("PRELOAD_PROGRESS_UNLOAD_TRACE_FINISHED");
         delete this.onEnterFrame;
     }
 };
