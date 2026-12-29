@@ -1876,7 +1876,12 @@ impl<'gc> MovieClip<'gc> {
                 .collect();
 
             for child in children {
-                if !child.placed_by_avm2_script() {
+                if child.avm1_pending_removal() {
+                    // Keep a pending AVM1 child available to its active onUnload
+                    // callback. It remains at its negative depth until delayed
+                    // removal finishes, while the rewind can place a fresh
+                    // instance at the original timeline depth.
+                } else if !child.placed_by_avm2_script() {
                     self.remove_child(context, child);
                 } else {
                     self.remove_child_from_depth_list(context, child);
