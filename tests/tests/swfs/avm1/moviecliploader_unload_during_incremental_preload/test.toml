@@ -15,3 +15,5 @@ use_network = true
 type = "Swfasm"
 source = "child.swfasm"
 target = "child.swf"
+
+# Keep both compiled SWFs alongside the sources in the regression-test commit.
