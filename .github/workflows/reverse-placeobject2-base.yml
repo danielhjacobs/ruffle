@@ -1,0 +1,17 @@
+name: Reverse PlaceObject2 lifecycle probe (base)
+
+on:
+  push:
+    branches:
+      - validate/reverse-placeobject2-pr-base
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@flash-player-conformance
+    with:
+      test_path: from_gnash/misc-ming.all/reverse_execute_PlaceObject2_test2
+      checkout_ref: validate/reverse-placeobject2-pr-base
+      artifact_suffix: base
