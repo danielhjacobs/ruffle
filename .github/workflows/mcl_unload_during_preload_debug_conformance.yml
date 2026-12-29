@@ -103,55 +103,29 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Validate Flash Player reached the intended load
+      - name: Validate Flash Player reached the intended unload lifecycle
         shell: bash
         run: |
           set -euo pipefail
           OUTPUT="$RESULT_DIR/flash-output.txt"
-          if [[ ! -f "$OUTPUT" ]]; then
-            echo "Flash Player output.txt was not captured." >&2
+          test -f "$OUTPUT" || { echo "Flash Player output.txt was not captured." >&2; exit 1; }
+          for marker in \
+            "onLoadStart" \
+            "onLoadProgress partial" \
+            "unloadMovie returned from partial onLoadProgress" \
+            "onLoadProgress complete" \
+            "onLoadComplete" \
+            "child first-frame action ran" \
+            "onLoadInit marker=child-loaded totalframes=1"; do
+            grep -Fq "$marker" "$OUTPUT" || {
+              echo "Flash Player output is missing required lifecycle marker: $marker" >&2
+              exit 1
+            }
+          done
+          if grep -Fq "onLoadError" "$OUTPUT" || grep -Fq "Security Sandbox Violation" "$OUTPUT"; then
+            echo "Flash Player reported a load or sandbox error." >&2
             exit 1
           fi
-          grep -Fq "onLoadStart frame=" "$OUTPUT" || {
-            echo "Flash Player did not dispatch MovieClipLoader.onLoadStart." >&2
-            exit 1
-          }
-          python3 - "$OUTPUT" <<'PY'
-          import re
-          import sys
-
-          lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
-          progress_index = next((i for i, line in enumerate(lines) if "onLoadProgress frame=" in line), None)
-          if progress_index is None:
-              raise SystemExit("Flash Player did not dispatch onLoadProgress.")
-          match = re.search(r"loadedBytes=(\d+).*totalBytes=(\d+)", lines[progress_index])
-          if not match or int(match.group(1)) >= int(match.group(2)):
-              raise SystemExit("The first Flash progress callback was not partial.")
-          unload_index = next((i for i, line in enumerate(lines) if "unloadMovie invoked from partial onLoadProgress" in line), None)
-          if unload_index is None or unload_index < progress_index:
-              raise SystemExit("unloadMovie was not invoked from the partial progress callback.")
-          PY
-          if grep -Fq "*** Security Sandbox Violation ***" "$OUTPUT"; then
-            echo "Flash Player fixture is not in the trusted sandbox." >&2
-            exit 1
-          fi
-          if grep -Fq "onLoadProgress target has no unloadMovie method" "$OUTPUT"; then
-            echo "Flash Player did not expose unloadMovie on the target MovieClip." >&2
-            exit 1
-          fi
-          grep -Fq "onLoadComplete frame=" "$OUTPUT" || {
-            echo "Flash Player did not complete the MovieClipLoader load." >&2
-            exit 1
-          }
-          grep -Fq "onLoadInit frame=" "$OUTPUT" || {
-            echo "Flash Player did not dispatch MovieClipLoader.onLoadInit." >&2
-            exit 1
-          }
-          if grep -Fq "onLoadError URLNotFound" "$OUTPUT"; then
-            echo "Flash Player could not resolve the child SWF URL." >&2
-            exit 1
-          fi
-
       - name: Execute the test in Ruffle in the default development profile and capture a differing trace
         shell: bash
         run: |
