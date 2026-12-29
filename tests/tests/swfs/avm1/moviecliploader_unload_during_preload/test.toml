@@ -1,5 +1,6 @@
 num_ticks = 84
 sleep_to_meet_frame_rate = false
+log_warnings = true
 
 [[compilers]]
 type = "Rascal"
