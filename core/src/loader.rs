@@ -501,21 +501,15 @@ impl<'gc> LoadManager<'gc> {
         for handle in handles {
             let status = match context.load_manager.get_loader_mut(handle) {
                 Some(loader) if loader.cancelled => {
-                    println!("MCLDBG manager: CANCELLED started={} movie={} status={:?}", loader.load_start_dispatched, loader.movie.is_some(), loader.loader_status);
                     loader.loader_status = LoaderStatus::Failed;
                     Some(LoaderStatus::Failed)
                 }
-                Some(loader) => {
-                    println!("MCLDBG manager: status={:?} cancelled={} started={} movie={}", loader.loader_status, loader.cancelled, loader.load_start_dispatched, loader.movie.is_some());
-                    Some(loader.loader_status)
-                }
+                Some(loader) => Some(loader.loader_status),
                 None => None,
             };
 
             if matches!(status, Some(LoaderStatus::Parsing)) {
-                let result = MovieLoader::preload_tick(handle, context, limit, 0, false);
-                println!("MCLDBG manager: preload_tick result={:?}", result.as_ref().map(|finished| *finished));
-                match result {
+                match MovieLoader::preload_tick(handle, context, limit, 0, false) {
                     Ok(f) => did_finish = did_finish && f,
                     Err(e) => tracing::error!("Error encountered while preloading movie: {}", e),
                 }
@@ -712,11 +706,9 @@ impl<'gc> MovieLoader<'gc> {
         };
 
         let mc = mc.as_movie_clip().unwrap();
-        println!("MCLDBG movie preload before: loaded={} total={} unload_pending={}", mc.loaded_bytes(), mc.total_bytes(), mc.is_avm1_unload_pending());
 
         let did_finish = mc.preload(context, limit);
 
-        println!("MCLDBG movie preload after: finished={} loaded={} total={} unload_pending={}", did_finish, mc.loaded_bytes(), mc.total_bytes(), mc.is_avm1_unload_pending());
         let loaded_bytes = mc.compressed_loaded_bytes() as usize;
         let total_bytes = mc.compressed_total_bytes() as usize;
         MovieLoader::movie_loader_progress(handle, context, loaded_bytes, total_bytes)?;
