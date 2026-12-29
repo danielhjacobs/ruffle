@@ -27,8 +27,12 @@ listener.onLoadProgress = function(clip, loadedBytes, totalBytes) {
 
     if (!unloadRequested) {
         unloadRequested = true;
-        clip.unloadMovie();
-        trace("unloadMovie returned from onLoadProgress frame=" + frame);
+        if (typeof clip.unloadMovie == "function") {
+            clip.unloadMovie();
+            trace("unloadMovie invoked from onLoadProgress frame=" + frame);
+        } else {
+            trace("onLoadProgress target has no unloadMovie method");
+        }
     }
 };
 
