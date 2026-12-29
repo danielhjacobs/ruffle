@@ -1,0 +1,18 @@
+name: P2 pending timeline rewind conformance (commit3)
+
+on:
+  push:
+    branches:
+      - validate/p2-denial-commit3-20261228
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@flash-player-conformance
+    with:
+      test_path: avm1/unload_onunload_timeline_rewind_discards_pending_instance
+      flash_completion_marker: PENDING_TIMELINE_REWIND_RECREATION_COMPLETE
+      checkout_ref: validate/p2-denial-commit3-20261228
+      artifact_suffix: commit3
