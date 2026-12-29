@@ -1,3 +1,3 @@
-trace("child first-frame action ran");
-this.childMarker = "child-loaded";
+trace("incremental child first frame initialized");
+this.loadedMarker = "child-ready";
 stop();
