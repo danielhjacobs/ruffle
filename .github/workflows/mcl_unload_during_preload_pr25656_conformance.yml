@@ -1,0 +1,276 @@
+name: Conformance - MovieClipLoader unload during preload (PR 25656)
+
+on:
+  push:
+    branches:
+      - conformance/mcl-unload-during-preload-pr25656
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    runs-on: ubuntu-24.04
+    env:
+      FEATURES: lzma,jpegxr,imgtests,freetype
+      TEST_PATH: avm1/moviecliploader_unload_during_preload
+      FLASH_COMPLETION_MARKER: MCL_UNLOAD_DURING_PRELOAD_COMPLETE
+      RESULT_DIR: target/flash-player-conformance-pr25656
+      XDG_RUNTIME_DIR: ""
+      CARGO_INCREMENTAL: "1"
+      RUFFLE_TEST_OPTS: "--compile-mode=use-precompiled"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+          sudo apt-get install -y xvfb libgtk2.0-0t64 libnss3 libnspr4 libasound2t64 libxss1
+
+      - name: Cache Cargo output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "flash-player-conformance"
+
+      - name: Compile the SWF from its test sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULT_DIR"
+          cargo testutils compile "$TEST_PATH" 2>&1 | tee "$RESULT_DIR/compile.log"
+
+      - name: Install Flash Player 32 debugger
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 --retry-all-errors \
+            https://fpdownload.macromedia.com/pub/flashplayer/updaters/32/flash_player_sa_linux_debug.x86_64.tar.gz \
+            --output /tmp/flash-player-debugger.tar.gz
+          mkdir -p /tmp/flash-player-debugger
+          tar -xzf /tmp/flash-player-debugger.tar.gz -C /tmp/flash-player-debugger
+          FLASH_PLAYER="$(find /tmp/flash-player-debugger -type f -name flashplayerdebugger -print -quit)"
+          test -n "$FLASH_PLAYER"
+          chmod +x "$FLASH_PLAYER"
+          ldd "$FLASH_PLAYER" | tee "$RESULT_DIR/flash-player-ldd.txt"
+          if grep -q "not found" "$RESULT_DIR/flash-player-ldd.txt"; then
+            echo "Flash Player has unresolved shared-library dependencies" >&2
+            exit 1
+          fi
+          cat > .flash_players.toml <<EOF
+          [[players]]
+          version = 32
+          path = "$FLASH_PLAYER"
+          EOF
+
+      - name: Execute the test in Flash Player
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \
+            2>&1 | tee "$RESULT_DIR/flash-run.log"
+          if [[ ! -f "tests/tests/swfs/$TEST_PATH/output.txt" ]] || \
+             ! grep -Fq -- "$FLASH_COMPLETION_MARKER" "tests/tests/swfs/$TEST_PATH/output.txt"; then
+            echo "Flash Player did not emit the requested completion marker." >&2
+            exit 1
+          fi
+      - name: Snapshot Flash Player output before the Ruffle run
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULT_DIR"
+          TEST_DIR="tests/tests/swfs/$TEST_PATH"
+          if [[ -f "$TEST_DIR/output.txt" ]]; then
+            cp "$TEST_DIR/output.txt" "$RESULT_DIR/flash-output.txt"
+          fi
+          echo "$GITHUB_SHA" > "$RESULT_DIR/checked-out-sha.txt"
+
+      - name: Upload Flash Player-only evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flash-player-evidence-${{ github.run_id }}-mcl-unload-during-preload
+          path: |
+            target/flash-player-conformance-debug/flash-run.log
+            target/flash-player-conformance-debug/flash-output.txt
+            target/flash-player-conformance-debug/checked-out-sha.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Validate Flash Player reached the intended load
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTPUT="$RESULT_DIR/flash-output.txt"
+          if [[ ! -f "$OUTPUT" ]]; then
+            echo "Flash Player output.txt was not captured." >&2
+            exit 1
+          fi
+          grep -Fq "onLoadStart frame=" "$OUTPUT" || {
+            echo "Flash Player did not dispatch MovieClipLoader.onLoadStart." >&2
+            exit 1
+          }
+          python3 - "$OUTPUT" <<'PY'
+          import re
+          import sys
+
+          lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+          progress_index = next((i for i, line in enumerate(lines) if "onLoadProgress frame=" in line), None)
+          if progress_index is None:
+              raise SystemExit("Flash Player did not dispatch onLoadProgress.")
+          match = re.search(r"loadedBytes=(\d+).*totalBytes=(\d+)", lines[progress_index])
+          if not match or int(match.group(1)) >= int(match.group(2)):
+              raise SystemExit("The first Flash progress callback was not partial.")
+          unload_index = next((i for i, line in enumerate(lines) if "unloadMovie invoked from partial onLoadProgress" in line), None)
+          if unload_index is None or unload_index < progress_index:
+              raise SystemExit("unloadMovie was not invoked from the partial progress callback.")
+          PY
+          if grep -Fq "*** Security Sandbox Violation ***" "$OUTPUT"; then
+            echo "Flash Player fixture is not in the trusted sandbox." >&2
+            exit 1
+          fi
+          if grep -Fq "onLoadProgress target has no unloadMovie method" "$OUTPUT"; then
+            echo "Flash Player did not expose unloadMovie on the target MovieClip." >&2
+            exit 1
+          fi
+          grep -Fq "onLoadComplete frame=" "$OUTPUT" || {
+            echo "Flash Player did not complete the MovieClipLoader load." >&2
+            exit 1
+          }
+          grep -Fq "onLoadInit frame=" "$OUTPUT" || {
+            echo "Flash Player did not dispatch MovieClipLoader.onLoadInit." >&2
+            exit 1
+          }
+          if grep -Fq "onLoadError URLNotFound" "$OUTPUT"; then
+            echo "Flash Player could not resolve the child SWF URL." >&2
+            exit 1
+          fi
+
+      - name: Execute the test in Ruffle in the default development profile and capture a differing trace
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEST_DIR="tests/tests/swfs/$TEST_PATH"
+
+          run_ruffle() {
+            local log_file="$1"
+            set +e
+            cargo test --locked --package tests --test tests \
+              --features "$FEATURES" \
+              -- "$TEST_PATH" --nocapture \
+              2>&1 | tee "$log_file"
+            local status=${PIPESTATUS[0]}
+            set -e
+            return "$status"
+          }
+
+          find_ruffle_trace() {
+            find "$TEST_DIR" -type f -name '*.ruffle.txt' -print -quit
+          }
+
+          trace_generated_message="No trace to compare to! Saved actual trace as Ruffle-expected."
+
+          if run_ruffle "$RESULT_DIR/ruffle-run.log"; then
+            echo "Ruffle output matches the expected test result."
+            exit 0
+          else
+            initial_status=$?
+          fi
+
+          # A test already marked as a known trace failure can create its Ruffle
+          # baseline on this first run. Verify the generated baseline once.
+          if grep -Fq "$trace_generated_message" "$RESULT_DIR/ruffle-run.log" \
+            && [[ -n "$(find_ruffle_trace)" ]]; then
+            echo "Ruffle generated its trace baseline using the existing test.toml setting."
+          else
+            # Setting the root trace known_failure for a subtest group would apply
+            # to every subtest, including subtests that may currently match Flash.
+            if grep -Eq '^[[:space:]]*\[subtests([.]|])' "$TEST_DIR/test.toml"; then
+              echo "Not generating a trace baseline automatically for a test.toml with subtests." >&2
+              exit "$initial_status"
+            fi
+
+            # Preserve the checked-out configuration. The modified test.toml is
+            # retained in the artifact only when it actually produces a trace baseline.
+            cp "$TEST_DIR/test.toml" "$RESULT_DIR/test.toml.original"
+            python3 - "$TEST_DIR/test.toml" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          contents = path.read_text()
+          first_table = re.search(r"(?m)^\s*\[", contents)
+          root_end = first_table.start() if first_table else len(contents)
+          root = contents[:root_end]
+
+          known_failure = re.search(
+              r"(?m)^(?P<prefix>[ \t]*known_failure[ \t]*=[ \t]*)"
+              r"(?P<value>true|false)(?P<suffix>[ \t]*(?:#.*)?)$",
+              root,
+          )
+          if known_failure:
+              start, end = known_failure.span("value")
+              contents = contents[:start] + "true" + contents[end:]
+          else:
+              contents = "known_failure = true\n" + contents
+
+          path.write_text(contents)
+          PY
+
+            if run_ruffle "$RESULT_DIR/ruffle-baseline-generation.log"; then
+              generation_status=0
+            else
+              generation_status=$?
+            fi
+
+            # The framework writes <output_path>.ruffle.txt and reports this
+            # specific message when known_failure=true creates a new baseline.
+            if grep -Fq "$trace_generated_message" "$RESULT_DIR/ruffle-baseline-generation.log" \
+              && [[ -n "$(find_ruffle_trace)" ]]; then
+              echo "Captured the differing Ruffle trace."
+            elif [[ "$generation_status" -eq 0 ]] && [[ -n "$(find_ruffle_trace)" ]]; then
+              # A prior Ruffle baseline already existed and matched this run.
+              echo "The existing Ruffle trace baseline matches."
+            else
+              # This was not a trace-output mismatch (or the failure was in
+              # another assertion); do not leave a misleading known_failure.
+              cp "$RESULT_DIR/test.toml.original" "$TEST_DIR/test.toml"
+              echo "Ruffle failed for a reason that did not produce a trace baseline." >&2
+              exit "$initial_status"
+            fi
+          fi
+
+          # A newly written .ruffle.txt is only a candidate baseline until a
+          # second run confirms that the current Ruffle output matches it.
+          if run_ruffle "$RESULT_DIR/ruffle-baseline-verification.log"; then
+            echo "Ruffle trace baseline verified."
+          else
+            verification_status=$?
+            echo "Ruffle did not match its captured trace baseline." >&2
+            exit "$verification_status"
+          fi
+
+      - name: Collect sources and player output
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULT_DIR/test"
+          cp -a "tests/tests/swfs/$TEST_PATH/." "$RESULT_DIR/test/"
+          cp .flash_players.toml "$RESULT_DIR/flash_players.toml" 2>/dev/null || true
+
+      - name: Upload sources and player output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flash-player-conformance-debug-${{ github.run_id }}-mcl-unload-during-preload
+          path: target/flash-player-conformance-debug/
+          if-no-files-found: warn
+          retention-days: 14
