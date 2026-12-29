@@ -67,6 +67,10 @@ trace("loadClip returned");
 this.onEnterFrame = function() {
     frame++;
 
+    if (frame % 12 == 0) {
+        trace("poll");
+    }
+
     if (frame == 72) {
         trace("final unload requested=" + unloadRequested);
         trace("final complete progress received=" + completeProgressReceived);
