@@ -117,12 +117,12 @@ jobs:
             echo "Flash Player did not dispatch MovieClipLoader.onLoadStart." >&2
             exit 1
           }
-          grep -Fq "onLoadProgress frame=" "$OUTPUT" || {
-            echo "Flash Player did not dispatch MovieClipLoader.onLoadProgress." >&2
+          grep -Fq "onLoadProgress is partial:" "$OUTPUT" || {
+            echo "Flash Player did not report a partial-load progress callback." >&2
             exit 1
           }
-          grep -Fq "unloadMovie invoked from onLoadProgress" "$OUTPUT" || {
-            echo "Flash Player could not invoke unloadMovie from onLoadProgress." >&2
+          grep -Fq "unloadMovie invoked from partial onLoadProgress" "$OUTPUT" || {
+            echo "Flash Player could not invoke unloadMovie from partial onLoadProgress." >&2
             exit 1
           }
           if grep -Fq "*** Security Sandbox Violation ***" "$OUTPUT"; then
