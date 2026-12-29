@@ -80,13 +80,11 @@ jobs:
             exit 1
           fi
 
-      - name: Execute Ruffle in the default development profile and capture its trace
+      - name: Execute the test in Ruffle in the default development profile and capture a differing trace
         shell: bash
         run: |
           set -euo pipefail
           TEST_DIR="tests/tests/swfs/$TEST_PATH"
-          TRACE="$TEST_DIR/output.ruffle.txt"
-          trace_generated_message="No trace to compare to! Saved actual trace as Ruffle-expected."
 
           run_ruffle() {
             local log_file="$1"
@@ -100,21 +98,91 @@ jobs:
             return "$status"
           }
 
-          if run_ruffle "$RESULT_DIR/ruffle-initial.log"; then
-            echo "Ruffle output matches the Flash output."
+          find_ruffle_trace() {
+            find "$TEST_DIR" -type f -name '*.ruffle.txt' -print -quit
+          }
+
+          trace_generated_message="No trace to compare to! Saved actual trace as Ruffle-expected."
+
+          if run_ruffle "$RESULT_DIR/ruffle-run.log"; then
+            echo "Ruffle output matches the expected test result."
+            exit 0
           else
             initial_status=$?
-            if grep -Fq "$trace_generated_message" "$RESULT_DIR/ruffle-initial.log" && [[ -f "$TRACE" ]]; then
-              echo "Captured the differing pre-implementation Ruffle trace."
-              if ! run_ruffle "$RESULT_DIR/ruffle-verification.log"; then
-                echo "Ruffle did not match its captured trace baseline." >&2
-                exit 1
-              fi
-              echo "Ruffle trace baseline verified."
-            else
-              echo "Ruffle failed without generating a trace baseline." >&2
+          fi
+
+          # A test already marked as a known trace failure can create its Ruffle
+          # baseline on this first run. Verify the generated baseline once.
+          if grep -Fq "$trace_generated_message" "$RESULT_DIR/ruffle-run.log" \
+            && [[ -n "$(find_ruffle_trace)" ]]; then
+            echo "Ruffle generated its trace baseline using the existing test.toml setting."
+          else
+            # Setting the root trace known_failure for a subtest group would apply
+            # to every subtest, including subtests that may currently match Flash.
+            if grep -Eq '^[[:space:]]*\[subtests([.]|])' "$TEST_DIR/test.toml"; then
+              echo "Not generating a trace baseline automatically for a test.toml with subtests." >&2
               exit "$initial_status"
             fi
+
+            # Preserve the checked-out configuration. The modified test.toml is
+            # retained in the artifact only when it actually produces a trace baseline.
+            cp "$TEST_DIR/test.toml" "$RESULT_DIR/test.toml.original"
+            python3 - "$TEST_DIR/test.toml" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          contents = path.read_text()
+          first_table = re.search(r"(?m)^\s*\[", contents)
+          root_end = first_table.start() if first_table else len(contents)
+          root = contents[:root_end]
+
+          known_failure = re.search(
+              r"(?m)^(?P<prefix>[ \t]*known_failure[ \t]*=[ \t]*)"
+              r"(?P<value>true|false)(?P<suffix>[ \t]*(?:#.*)?)$",
+              root,
+          )
+          if known_failure:
+              start, end = known_failure.span("value")
+              contents = contents[:start] + "true" + contents[end:]
+          else:
+              contents = "known_failure = true\n" + contents
+
+          path.write_text(contents)
+          PY
+
+            if run_ruffle "$RESULT_DIR/ruffle-baseline-generation.log"; then
+              generation_status=0
+            else
+              generation_status=$?
+            fi
+
+            # The framework writes <output_path>.ruffle.txt and reports this
+            # specific message when known_failure=true creates a new baseline.
+            if grep -Fq "$trace_generated_message" "$RESULT_DIR/ruffle-baseline-generation.log" \
+              && [[ -n "$(find_ruffle_trace)" ]]; then
+              echo "Captured the differing Ruffle trace."
+            elif [[ "$generation_status" -eq 0 ]] && [[ -n "$(find_ruffle_trace)" ]]; then
+              # A prior Ruffle baseline already existed and matched this run.
+              echo "The existing Ruffle trace baseline matches."
+            else
+              # This was not a trace-output mismatch (or the failure was in
+              # another assertion); do not leave a misleading known_failure.
+              cp "$RESULT_DIR/test.toml.original" "$TEST_DIR/test.toml"
+              echo "Ruffle failed for a reason that did not produce a trace baseline." >&2
+              exit "$initial_status"
+            fi
+          fi
+
+          # A newly written .ruffle.txt is only a candidate baseline until a
+          # second run confirms that the current Ruffle output matches it.
+          if run_ruffle "$RESULT_DIR/ruffle-baseline-verification.log"; then
+            echo "Ruffle trace baseline verified."
+          else
+            verification_status=$?
+            echo "Ruffle did not match its captured trace baseline." >&2
+            exit "$verification_status"
           fi
 
       - name: Collect sources and player output
