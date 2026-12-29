@@ -37,8 +37,9 @@ use crate::font::{Font, FontType};
 use crate::frame_lifecycle::{FramePhase, run_inner_goto_frame};
 use crate::library::MovieLibrary;
 use crate::limits::ExecutionLimit;
+use crate::loader::ContentType;
 use crate::loader::LoadManager;
-use crate::loader::{self, ContentType};
+use crate::player::PostFrameCallback;
 use crate::streams::NetStream;
 use crate::string::{AvmString, SwfStrExt as _, WStr, WString};
 use crate::tag_utils::{self, ControlFlow, Error, SwfMovie, SwfMovieData, SwfSlice, SwfStream};
@@ -545,7 +546,10 @@ impl<'gc> MovieClip<'gc> {
 
             // Run my SWF tags.
             // In AVM2, SWF tags are processed at enterFrame time.
-            if self.playing() {
+            // An unloadMovie request from a frame action takes effect after
+            // the next frame's event handlers, but the unloaded clip must not
+            // advance into another timeline frame before that transition.
+            if self.playing() && (!self.is_avm1_unload_pending() || is_load_frame) {
                 self.run_frame_internal(context, true, true, false);
             }
 
@@ -1926,7 +1930,23 @@ impl<'gc> MovieClip<'gc> {
                 // If the ID is 0, we are modifying a previous child. Otherwise, we're replacing it.
                 // If it's a rewind, we removed any dead children above, so we always
                 // modify the previous child.
-                (_, Some(prev_child), true) | (PlaceObjectAction::Modify, Some(prev_child), _) => {
+                (_, Some(prev_child), true) => {
+                    // An unloaded MovieClip keeps its native transform when the
+                    // parent timeline is rewound. The rewind parser fills omitted
+                    // PlaceObject properties with defaults, so preserve the matrix
+                    // when the original SWF tag did not specify one.
+                    let previous_matrix = prev_child.base().matrix();
+                    let is_unloaded_movie_clip =
+                        prev_child.as_movie_clip().is_some_and(|movie_clip| {
+                            movie_clip.0.avm1_unload_state.get().is_unloaded()
+                        });
+                    prev_child.apply_place_object(context, &params.place_object);
+
+                    if is_unloaded_movie_clip && !params.matrix_was_specified {
+                        prev_child.set_matrix(previous_matrix);
+                    }
+                }
+                (PlaceObjectAction::Modify, Some(prev_child), _) => {
                     prev_child.apply_place_object(context, &params.place_object);
                 }
                 (PlaceObjectAction::Replace(id), Some(prev_child), _) => {
@@ -2520,13 +2540,11 @@ impl<'gc> MovieClip<'gc> {
 
     /// This unloads the MovieClip.
     ///
+    /// Queue the unloaded state transition after the other actions already scheduled
+    /// for the current frame.
     /// This means that one frame after this method has been called, avm1_unload and
     /// transform_to_unloaded_state get called and the MovieClip enters the unloaded
     /// state in which some attributes have certain values.
-    // TODO: Look at where avm1_unload gets called directly. Does Flash also execute these
-    // calls with one frame delay? Does transform_to_unloaded_state need to get executed
-    // after one frame if the target is a MovieClip? Test the behaviour and adapt the code
-    // if necessary.
     pub fn avm1_unload_movie(self, activation: &mut Avm1Activation<'_, 'gc>) {
         let object = self.object1_or_bare(activation.gc());
         let target = MovieClipReference::try_from_stage_object(activation, object)
@@ -2538,15 +2556,103 @@ impl<'gc> MovieClip<'gc> {
             return;
         };
 
-        activation.context.action_queue.queue_action(
-            self.into(),
-            ActionType::PerformAvm1UnloadMovie {
+        // onLoadStart and onLoadProgress have different Flash semantics. An unload
+        // requested during onLoadProgress is held until after onLoadComplete, while
+        // an unload requested during onLoadStart follows the ordinary load-start
+        // deferral below.
+        activation
+            .context
+            .load_manager
+            .mark_avm1_unload_during_load_start(self.into());
+
+        if activation
+            .context
+            .load_manager
+            .defer_avm1_unload_during_progress(
+                self.into(),
                 generation,
                 target,
                 resolver_base_clip,
-            },
-            true,
-        );
+            )
+        {
+            return;
+        }
+
+        // Timeline actions run before the next frame's onEnterFrame handlers, so
+        // defer their unload until those handlers have run. Event handlers already
+        // being drained at frame end can append unload directly after the remaining
+        // current-frame actions.
+        let target_path = target.path().as_wstr().to_owned();
+        let frame_end_actions_running = activation
+            .context
+            .action_queue
+            .is_frame_end_actions_running();
+        let frame_action_running = activation.context.action_queue.is_frame_action_running();
+
+        if frame_end_actions_running && !frame_action_running {
+            let target = MovieClipReference::from_path(activation.gc(), target_path.as_wstr());
+            activation.context.action_queue.queue_action(
+                self.into(),
+                ActionType::PerformAvm1UnloadMovie {
+                    generation,
+                    target,
+                    resolver_base_clip,
+                },
+                true,
+            );
+        } else {
+            let movie_clip = MovieClipHandle::stash(activation.context, self);
+
+            if activation.context.load_manager.is_loading_into(self.into()) {
+                // An unload from MovieClipLoader.onLoadStart must not overtake the
+                // next preload pass, which reports the load's progress before completion.
+                activation
+                    .context
+                    .post_frame_callbacks
+                    .push(PostFrameCallback {
+                        callback: Box::new(move |context, resolver_base_clip| {
+                            context.post_frame_callbacks.push(PostFrameCallback {
+                                callback: Box::new(move |context, resolver_base_clip| {
+                                    let target =
+                                        MovieClipReference::from_path(context.gc(), &target_path);
+                                    context.action_queue.queue_action(
+                                        movie_clip.fetch(context).into(),
+                                        ActionType::PerformAvm1UnloadMovie {
+                                            generation,
+                                            target,
+                                            resolver_base_clip,
+                                        },
+                                        true,
+                                    );
+                                }),
+                                data: resolver_base_clip,
+                            });
+                        }),
+                        data: resolver_base_clip,
+                    });
+            } else {
+                // Run after the next frame's normal actions, but before its unload
+                // queue is drained.
+                activation
+                    .context
+                    .post_frame_callbacks
+                    .push(PostFrameCallback {
+                        callback: Box::new(move |context, resolver_base_clip| {
+                            let target = MovieClipReference::from_path(context.gc(), &target_path);
+                            context.action_queue.queue_action(
+                                movie_clip.fetch(context).into(),
+                                ActionType::PerformAvm1UnloadMovie {
+                                    generation,
+                                    target,
+                                    resolver_base_clip,
+                                },
+                                true,
+                            );
+                        }),
+                        data: resolver_base_clip,
+                    });
+            }
+        }
     }
 
     pub(crate) fn perform_avm1_unload_movie(
@@ -2608,6 +2714,9 @@ impl<'gc> MovieClip<'gc> {
             return;
         }
 
+        // A removal in the meantime takes precedence over the requested unload.
+        // Otherwise the unload would replace the clip before delayed removal can
+        // finish, leaving it behind in the display list.
         if self.avm1_removed() || self.avm1_pending_removal() {
             self.cancel_avm1_unload_movie();
             return;
@@ -2620,7 +2729,7 @@ impl<'gc> MovieClip<'gc> {
                 player
                     .lock()
                     .unwrap()
-                    .update(|uc| -> Result<(), loader::Error> {
+                    .update(|uc| -> Result<(), crate::loader::Error> {
                         let mc = mc.fetch(uc);
 
                         // A replacement load or newer unload supersedes this
@@ -2630,6 +2739,10 @@ impl<'gc> MovieClip<'gc> {
                         {
                             mc.avm1_unload(uc, true);
                             mc.transform_to_unloaded_state(uc, generation);
+
+                            // Cancel started loads whose responses have not
+                            // yet been processed when the deferred unload runs.
+                            uc.load_manager.cancel_started_avm1_loads_into(mc.into());
                         }
 
                         Ok(())
@@ -2642,16 +2755,22 @@ impl<'gc> MovieClip<'gc> {
             self.avm1_unload(context, true);
             self.transform_to_unloaded_state(context, generation);
 
+            // Cancel started loads whose responses have not yet been processed
+            // when the deferred unload runs.
             context
                 .load_manager
                 .cancel_started_avm1_loads_into(self.into());
         }
     }
 
-    /// Reset the per-script-state unload-event guard after a load has handled
-    /// the previous script object's queued unload callback.
+    /// Reset the unload-event guard when a removed MovieClip is attached again.
     pub(crate) fn reset_avm1_unload_event(self) {
         self.0.avm1_unload_event_dispatched.set(false);
+    }
+
+    /// Whether an unloadMovie operation has not yet published its final script object.
+    pub(crate) fn is_avm1_unload_pending(self) -> bool {
+        self.0.avm1_unload_state.get().is_pending()
     }
 
     /// Cancel a pending unloadMovie operation when a replacement load takes over this clip.
@@ -3356,8 +3475,15 @@ impl<'gc> MovieClip<'gc> {
                     );
                 }
             }
-        }
 
+            if event == ClipEvent::Unload && is_delayed_removal {
+                context.action_queue.queue_action(
+                    self.into(),
+                    ActionType::ClearAvm1UnloadEvent,
+                    true,
+                );
+            }
+        }
         handled
     }
 }
@@ -5181,6 +5307,8 @@ struct GotoPlaceObject<'a> {
     frame: FrameNumber,
     /// The display properties of the object.
     place_object: swf::PlaceObject<'a>,
+    /// Whether the original PlaceObject tag explicitly specified a matrix.
+    matrix_was_specified: bool,
     /// Increasing index of this place command, for sorting.
     index: usize,
 
@@ -5223,6 +5351,12 @@ impl<'a> GotoPlaceObject<'a> {
         tag_start: u64,
         version: u8,
     ) -> Self {
+        // Keep the SWF's original matrix-presence bit. During rewind we fill
+        // omitted properties with defaults so timeline placement can reset
+        // ordinary display properties, but an unloaded MovieClip that is
+        // reactivated must retain a script-set matrix when the SWF omitted it.
+        let matrix_was_specified = place_object.matrix.is_some();
+
         if is_rewind && let swf::PlaceObjectAction::Place(_) = place_object.action {
             place_object.matrix.get_or_insert_default();
             place_object.color_transform.get_or_insert_default();
@@ -5241,6 +5375,7 @@ impl<'a> GotoPlaceObject<'a> {
         Self {
             frame,
             place_object,
+            matrix_was_specified,
             index,
             tag_start,
             version,
@@ -5267,6 +5402,7 @@ impl<'a> GotoPlaceObject<'a> {
         };
         if next_place.matrix.is_some() {
             cur_place.matrix = next_place.matrix.take();
+            self.matrix_was_specified = next.matrix_was_specified;
         }
         if next_place.color_transform.is_some() {
             cur_place.color_transform = next_place.color_transform.take();
