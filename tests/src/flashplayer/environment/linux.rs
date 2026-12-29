@@ -73,7 +73,7 @@ impl PlayerEnvironment {
             fs::create_dir_all(&trust_dir).unwrap();
             fs::write(
                 trust_dir.join("ruffle-conformance.cfg"),
-                format!("{}\\n", trusted_path.display()),
+                format!("{}\n", trusted_path.display()),
             )
             .unwrap();
         }
