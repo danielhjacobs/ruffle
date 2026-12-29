@@ -97,9 +97,9 @@ jobs:
         with:
           name: flash-player-evidence-${{ github.run_id }}-mcl-unload-during-preload
           path: |
-            target/flash-player-conformance-debug/flash-run.log
-            target/flash-player-conformance-debug/flash-output.txt
-            target/flash-player-conformance-debug/checked-out-sha.txt
+            target/flash-player-conformance-pr25656/flash-run.log
+            target/flash-player-conformance-pr25656/flash-output.txt
+            target/flash-player-conformance-pr25656/checked-out-sha.txt
           if-no-files-found: warn
           retention-days: 14
 
@@ -270,7 +270,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: flash-player-conformance-debug-${{ github.run_id }}-mcl-unload-during-preload
-          path: target/flash-player-conformance-debug/
+          name: flash-player-conformance-pr25656-${{ github.run_id }}-mcl-unload-during-preload
+          path: target/flash-player-conformance-pr25656/
           if-no-files-found: warn
           retention-days: 14
