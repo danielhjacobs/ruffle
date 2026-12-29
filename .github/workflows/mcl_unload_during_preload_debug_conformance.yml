@@ -152,10 +152,18 @@ jobs:
             echo "Flash Player did not dispatch MovieClipLoader.onLoadProgress." >&2
             exit 1
           }
-          grep -Fq "unloadMovie returned from onLoadProgress" "$OUTPUT" || {
-            echo "Flash Player did not return from unloadMovie in onLoadProgress." >&2
+          grep -Fq "unloadMovie invoked from onLoadProgress" "$OUTPUT" || {
+            echo "Flash Player could not invoke unloadMovie from onLoadProgress." >&2
             exit 1
           }
+          if grep -Fq "*** Security Sandbox Violation ***" "$OUTPUT"; then
+            echo "Flash Player fixture is not in the trusted sandbox." >&2
+            exit 1
+          fi
+          if grep -Fq "onLoadProgress target has no unloadMovie method" "$OUTPUT"; then
+            echo "Flash Player did not expose unloadMovie on the target MovieClip." >&2
+            exit 1
+          fi
           grep -Fq "onLoadComplete frame=" "$OUTPUT" || {
             echo "Flash Player did not complete the MovieClipLoader load." >&2
             exit 1
