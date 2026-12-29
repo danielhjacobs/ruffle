@@ -1,18 +1,29 @@
 if (_global.pendingTimelineRewindInitialized != true) {
     _global.pendingTimelineRewindInitialized = true;
     _global.pendingTimelineRewindUnloads = 0;
+    _global.pendingTimelineRewindConstructs = 0;
     _global.pendingTimelineRewindTicks = 0;
 
     var target = this["target"];
     target.fixtureMarker = "original-pending-instance";
-    target._x = 137;
-    target._y = 91;
 
     var sentinel = target.createEmptyMovieClip("nativeSentinel", 7);
     sentinel.fixtureMarker = "original-nested-child";
 
     trace("frame 1 initialized target depth=" + target.getDepth());
-    trace("original native transform=" + target._x + "," + target._y);
+
+    MovieClip.prototype.onConstruct = function() {
+        if (this._name == "target") {
+            _global.pendingTimelineRewindConstructs++;
+            trace("target onConstruct " + _global.pendingTimelineRewindConstructs
+                + " marker=" + this.fixtureMarker
+                + " child="
+                + (this.nativeSentinel == undefined
+                    ? "missing"
+                    : this.nativeSentinel.fixtureMarker)
+                + " depth=" + this.getDepth());
+        }
+    };
 
     MovieClip.prototype.onUnload = function() {
         if (this._name == "target") {
@@ -23,7 +34,6 @@ if (_global.pendingTimelineRewindInitialized != true) {
                 + (this.nativeSentinel == undefined
                     ? "missing"
                     : this.nativeSentinel.fixtureMarker)
-                + " transform=" + this._x + "," + this._y
                 + " depth=" + this.getDepth()
                 + " parentFrame=" + this._parent._currentframe);
 
@@ -61,16 +71,14 @@ if (_global.pendingTimelineRewindInitialized != true) {
             var childMarker = current == undefined || current.nativeSentinel == undefined
                 ? "missing"
                 : current.nativeSentinel.fixtureMarker;
-            var x = current == undefined ? "missing" : current._x;
-            var y = current == undefined ? "missing" : current._y;
 
             trace("after pending removal completed:");
             trace("parent frame=" + this._currentframe);
             trace("target present=" + (current != undefined));
             trace("target marker=" + marker);
             trace("nested child marker=" + childMarker);
-            trace("native transform=" + x + "," + y);
             trace("onUnload callbacks=" + _global.pendingTimelineRewindUnloads);
+            trace("onConstruct callbacks=" + _global.pendingTimelineRewindConstructs);
             trace("PENDING_TIMELINE_REWIND_RECREATION_COMPLETE");
 
             delete this.onEnterFrame;

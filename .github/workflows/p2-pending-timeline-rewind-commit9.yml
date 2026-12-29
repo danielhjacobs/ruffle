@@ -1,4 +1,4 @@
-name: P2 pending timeline rewind conformance (pre-fix commit 9)
+name: P2 pending timeline rewind conformance (commit9)
 
 on:
   push:
@@ -15,4 +15,4 @@ jobs:
       test_path: avm1/unload_onunload_timeline_rewind_discards_pending_instance
       flash_completion_marker: PENDING_TIMELINE_REWIND_RECREATION_COMPLETE
       checkout_ref: validate/p2-denial-commit9-20261228
-      artifact_suffix: pre-fix-commit9
+      artifact_suffix: commit9
