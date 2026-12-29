@@ -127,7 +127,7 @@ jobs:
           match = re.search(r"loadedBytes=(\d+).*totalBytes=(\d+)", lines[progress_index])
           if not match or int(match.group(1)) >= int(match.group(2)):
               raise SystemExit("The first Flash progress callback was not partial.")
-          unload_index = next((i for i, line in enumerate(lines) if "unloadMovie invoked from onLoadProgress" in line), None)
+          unload_index = next((i for i, line in enumerate(lines) if "unloadMovie invoked from partial onLoadProgress" in line), None)
           if unload_index is None or unload_index < progress_index:
               raise SystemExit("unloadMovie was not invoked from the partial progress callback.")
           PY
