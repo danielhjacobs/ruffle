@@ -62,6 +62,22 @@ impl PlayerEnvironment {
         };
         fs::write(home.join("mm.cfg"), config).unwrap();
 
+        // Some conformance fixtures load network content from a locally opened
+        // SWF. Allow an individual test to opt into Flash Player's local-trusted
+        // sandbox without changing the default sandbox for other tests.
+        if wine.is_none()
+            && let Some(trusted_path) = std::env::var_os("RUFFLE_FLASH_PLAYER_TRUST_PATH")
+        {
+            let trusted_path = PathBuf::from(trusted_path).canonicalize().unwrap();
+            let trust_dir = home.join(".macromedia/#Security/FlashPlayerTrust");
+            fs::create_dir_all(&trust_dir).unwrap();
+            fs::write(
+                trust_dir.join("ruffle-conformance.cfg"),
+                format!("{}\\n", trusted_path.display()),
+            )
+            .unwrap();
+        }
+
         Self {
             player: player.path.clone(),
             log_file,
