@@ -1,4 +1,4 @@
-name: Incremental MovieClipLoader unload conformance (PR implementation head)
+name: Incremental MovieClipLoader unload conformance (pre-final PR commit)
 
 on:
   pull_request:
@@ -10,9 +10,9 @@ permissions:
 
 jobs:
   conformance:
-    name: Flash and PR implementation head
+    name: Flash and PR pre-final commit
     uses: ./.github/workflows/flash_player_conformance.yml
     with:
       test_path: avm1/moviecliploader_unload_during_incremental_preload
-      checkout_ref: validate/avm1-mcl-incremental-unload-prhead
-      artifact_suffix: incremental-preload-unload-pr-head
+      checkout_ref: validate/avm1-mcl-incremental-preload-prefinal
+      artifact_suffix: incremental-preload-unload-pr-prefinal
