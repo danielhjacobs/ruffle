@@ -1974,8 +1974,11 @@ impl Player {
                 .and_then(|root| root.as_movie_clip())
             {
                 let was_root_movie_loaded = root.loaded_bytes() as i32 == root.total_bytes();
+                let root_loaded_before = root.loaded_bytes();
                 did_finish = root.preload(context, limit);
-                let is_root_movie_loaded = root.loaded_bytes() as i32 == root.total_bytes();
+                let root_loaded_after = root.loaded_bytes();
+                let is_root_movie_loaded = root_loaded_after as i32 == root.total_bytes();
+                println!("MCLDBG player root preload: finished={} loaded_before={} loaded_after={} total={} frame={} unload_pending={} post_frame_callbacks={}", did_finish, root_loaded_before, root_loaded_after, root.total_bytes(), root.current_frame(), root.is_avm1_unload_pending(), context.post_frame_callbacks.len());
 
                 // The final `progress` event is fired at the end of the frame, together with
                 // `init` and `complete` (see `LoaderInfoObject::fire_init_and_complete_events`).
@@ -1996,6 +1999,7 @@ impl Player {
                 }
             }
 
+            println!("MCLDBG player gate: root_finished={} post_frame_callbacks={}", did_finish, context.post_frame_callbacks.len());
             if did_finish {
                 did_finish = LoadManager::preload_tick(context, limit);
             }
