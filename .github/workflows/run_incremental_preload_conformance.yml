@@ -1,18 +1,18 @@
-name: Incremental MovieClipLoader unload conformance
+name: Incremental MovieClipLoader unload conformance (rebased PR 64)
 
 on:
   pull_request:
     branches:
-      - validate/flash-conformance-runner
+      - validate/mcl-post-rebase-flash-runner
 
 permissions:
   contents: read
 
 jobs:
   conformance:
-    name: Flash and pre-PR Ruffle baseline
+    name: Flash and rebased fork PR 64 head
     uses: ./.github/workflows/flash_player_conformance.yml
     with:
       test_path: avm1/moviecliploader_unload_during_incremental_preload
-      checkout_ref: validate/avm1-mcl-incremental-unload
-      artifact_suffix: incremental-preload-unload-pr-base
+      checkout_ref: validate/unload-history-v3
+      artifact_suffix: incremental-preload-unload-pr64-rebased
