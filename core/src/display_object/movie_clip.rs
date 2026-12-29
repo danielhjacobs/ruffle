@@ -1880,7 +1880,13 @@ impl<'gc> MovieClip<'gc> {
                 .collect();
 
             for child in children {
-                if !child.placed_by_avm2_script() {
+                if child.avm1_pending_removal() {
+                    // A child already undergoing AVM1 delayed removal must be
+                    // discarded during timeline rewind, not queued for removal
+                    // a second time. Flash constructs a fresh instance when
+                    // the restored timeline places the symbol again.
+                    self.remove_child_directly(context, child);
+                } else if !child.placed_by_avm2_script() {
                     self.remove_child(context, child);
                 } else {
                     self.remove_child_from_depth_list(context, child);
