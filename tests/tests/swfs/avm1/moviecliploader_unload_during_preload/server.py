@@ -21,6 +21,18 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
 
+        if request.path == "/crossdomain.xml":
+            policy = (
+                b'<?xml version="1.0"?>'
+                b'<cross-domain-policy><allow-access-from domain="*" /></cross-domain-policy>'
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "text/x-cross-domain-policy")
+            self.send_header("Content-Length", str(len(policy)))
+            self.end_headers()
+            self.wfile.write(policy)
+            return
+
         if request.path != "/child.swf":
             self.send_error(404)
             return
