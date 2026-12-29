@@ -72,31 +72,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SERVER_SCRIPT="tests/tests/swfs/$TEST_PATH/server.py"
-          SERVER_LOG="$RESULT_DIR/http-server.log"
-          python3 "$SERVER_SCRIPT" > "$SERVER_LOG" 2>&1 &
-          SERVER_PID=$!
-          cleanup() {
-            kill "$SERVER_PID" 2>/dev/null || true
-            wait "$SERVER_PID" 2>/dev/null || true
-          }
-          trap cleanup EXIT
-
-          python3 - <<'PY'
-          import socket
-          import time
-
-          for _ in range(50):
-              try:
-                  with socket.create_connection(("127.0.0.1", 8765), timeout=0.2):
-                      break
-              except OSError:
-                  time.sleep(0.1)
-          else:
-              raise SystemExit("HTTP fixture server did not start")
-          PY
-
-          export RUFFLE_FLASH_PLAYER_URL="http://127.0.0.1:8765/test.swf"
           cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \
             2>&1 | tee "$RESULT_DIR/flash-run.log"
           if [[ ! -f "tests/tests/swfs/$TEST_PATH/output.txt" ]] || \
@@ -115,9 +90,6 @@ jobs:
           if [[ -f "$TEST_DIR/output.txt" ]]; then
             cp "$TEST_DIR/output.txt" "$RESULT_DIR/flash-output.txt"
           fi
-          if [[ -f "$RESULT_DIR/http-server.log" ]]; then
-            cp "$RESULT_DIR/http-server.log" "$RESULT_DIR/http-server-flash.txt"
-          fi
           echo "$GITHUB_SHA" > "$RESULT_DIR/checked-out-sha.txt"
 
       - name: Upload Flash Player-only evidence
@@ -128,7 +100,6 @@ jobs:
           path: |
             target/flash-player-conformance-debug/flash-run.log
             target/flash-player-conformance-debug/flash-output.txt
-            target/flash-player-conformance-debug/http-server-flash.txt
             target/flash-player-conformance-debug/checked-out-sha.txt
           if-no-files-found: warn
           retention-days: 14
