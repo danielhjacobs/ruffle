@@ -1,0 +1,15 @@
+name: Conformance - MovieClipLoader unload during preload (pre-implementation)
+
+on:
+  push:
+    branches:
+      - conformance/mcl-unload-during-preload
+
+jobs:
+  conformance:
+    uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@flash-player-conformance
+    with:
+      test_path: avm1/moviecliploader_unload_during_preload
+      flash_completion_marker: MCL_UNLOAD_DURING_PRELOAD_COMPLETE
+      checkout_ref: ${{ github.sha }}
+      artifact_suffix: mcl-unload-during-preload-pre-implementation
