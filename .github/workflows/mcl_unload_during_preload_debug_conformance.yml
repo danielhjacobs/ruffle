@@ -104,6 +104,56 @@ jobs:
             exit 1
           fi
 
+      - name: Snapshot Flash Player output before the Ruffle run
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULT_DIR"
+          TEST_DIR="tests/tests/swfs/$TEST_PATH"
+          if [[ -f "$TEST_DIR/output.txt" ]]; then
+            cp "$TEST_DIR/output.txt" "$RESULT_DIR/flash-output.txt"
+          fi
+          if [[ -f "$RESULT_DIR/http-server.log" ]]; then
+            cp "$RESULT_DIR/http-server.log" "$RESULT_DIR/http-server-flash.txt"
+          fi
+          echo "$GITHUB_SHA" > "$RESULT_DIR/checked-out-sha.txt"
+
+      - name: Upload Flash Player-only evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flash-player-evidence-${{ github.run_id }}-mcl-unload-during-preload
+          path: |
+            target/flash-player-conformance-debug/flash-run.log
+            target/flash-player-conformance-debug/flash-output.txt
+            target/flash-player-conformance-debug/http-server-flash.txt
+            target/flash-player-conformance-debug/checked-out-sha.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Validate Flash Player reached the intended load
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTPUT="$RESULT_DIR/flash-output.txt"
+          if [[ ! -f "$OUTPUT" ]]; then
+            echo "Flash Player output.txt was not captured." >&2
+            exit 1
+          fi
+          grep -Fq "onLoadStart frame=" "$OUTPUT" || {
+            echo "Flash Player did not dispatch MovieClipLoader.onLoadStart." >&2
+            exit 1
+          }
+          grep -Fq "unloadMovie returned from onLoadStart" "$OUTPUT" || {
+            echo "Flash Player did not return from unloadMovie in onLoadStart." >&2
+            exit 1
+          }
+          if grep -Fq "onLoadError URLNotFound" "$OUTPUT"; then
+            echo "Flash Player could not resolve the child SWF URL." >&2
+            exit 1
+          fi
+
       - name: Execute the test in Ruffle in the default development profile and capture a differing trace
         shell: bash
         run: |
