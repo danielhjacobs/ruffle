@@ -1859,6 +1859,13 @@ impl<'gc> MovieClip<'gc> {
                 .collect();
 
             for child in children {
+                if child.avm1_pending_removal() {
+                    // Keep a pending AVM1 child available to its active onUnload
+                    // callback until delayed removal finishes. The rewind can
+                    // place a fresh instance at the original timeline depth.
+                    continue;
+                }
+
                 if !child.placed_by_avm2_script() {
                     self.remove_child(context, child);
                 } else {
