@@ -3,6 +3,7 @@ stop();
 
 var frame = 0;
 var progressCount = 0;
+var unloadRequested = false;
 var completeReceived = false;
 var initReceived = false;
 var errorReceived = false;
@@ -14,12 +15,21 @@ var listener = {};
 
 listener.onLoadStart = function(clip) {
     trace("onLoadStart frame=" + frame);
-    clip.unloadMovie();
-    trace("unloadMovie returned from onLoadStart frame=" + frame);
 };
 
 listener.onLoadProgress = function(clip, loadedBytes, totalBytes) {
     progressCount++;
+    trace("onLoadProgress frame=" + frame
+        + " loadedBytes=" + loadedBytes
+        + " totalBytes=" + totalBytes
+        + " clipLoaded=" + clip.loaded
+        + " totalframes=" + clip._totalframes);
+
+    if (!unloadRequested) {
+        unloadRequested = true;
+        clip.unloadMovie();
+        trace("unloadMovie returned from onLoadProgress frame=" + frame);
+    }
 };
 
 listener.onLoadComplete = function(clip, httpStatus) {
@@ -67,6 +77,7 @@ this.onEnterFrame = function() {
 
     if (frame == 72) {
         trace("final progress callbacks=" + progressCount);
+        trace("final unload requested=" + unloadRequested);
         trace("final complete received=" + completeReceived);
         trace("final init received=" + initReceived);
         trace("final error received=" + errorReceived);
