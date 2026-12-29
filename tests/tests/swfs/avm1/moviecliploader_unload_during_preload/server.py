@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 
 FIXTURE = Path(__file__).parent / "127.0.0.1" / "child.swf"
+PARENT = Path(__file__).parent / "test.swf"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -19,6 +20,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(204)
             self.send_header("Content-Length", "0")
             self.end_headers()
+            return
+
+        if request.path == "/test.swf":
+            try:
+                body = PARENT.read_bytes()
+            except OSError as error:
+                self.send_error(500, str(error))
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-shockwave-flash")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(body)
             return
 
         if request.path == "/crossdomain.xml":
