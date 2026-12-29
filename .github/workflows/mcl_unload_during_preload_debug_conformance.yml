@@ -146,8 +146,20 @@ jobs:
             echo "Flash Player did not dispatch MovieClipLoader.onLoadStart." >&2
             exit 1
           }
-          grep -Fq "unloadMovie returned from onLoadStart" "$OUTPUT" || {
-            echo "Flash Player did not return from unloadMovie in onLoadStart." >&2
+          grep -Fq "onLoadProgress frame=" "$OUTPUT" || {
+            echo "Flash Player did not dispatch MovieClipLoader.onLoadProgress." >&2
+            exit 1
+          }
+          grep -Fq "unloadMovie returned from onLoadProgress" "$OUTPUT" || {
+            echo "Flash Player did not return from unloadMovie in onLoadProgress." >&2
+            exit 1
+          }
+          grep -Fq "onLoadComplete frame=" "$OUTPUT" || {
+            echo "Flash Player did not complete the MovieClipLoader load." >&2
+            exit 1
+          }
+          grep -Fq "onLoadInit frame=" "$OUTPUT" || {
+            echo "Flash Player did not dispatch MovieClipLoader.onLoadInit." >&2
             exit 1
           }
           if grep -Fq "onLoadError URLNotFound" "$OUTPUT"; then
