@@ -1,21 +1,18 @@
-MovieClipLoader unload during incremental preload
+MovieClipLoader unload during incremental preload test started
 loadClip returned
 onLoadStart
-onLoadProgress partial
-unloadMovie returned from partial onLoadProgress
-onLoadComplete
-child first-frame action ran
-onLoadInit marker=child-loaded totalframes=1
-poll
-poll
-poll
-poll
-poll
-poll
-final unload requested=true
-final complete received=true
-final init received=true
-final error received=false
-final target marker=undefined
-final target totalframes=0
-MCL_UNLOAD_DURING_PRELOAD_COMPLETE
+onLoadProgress before unload
+unload requested from onLoadProgress
+unloadMovie returned from onLoadProgress
+onLoadProgress after unload
+onLoadComplete status=0
+target onUnload
+incremental child first frame initialized
+summary progress callback after unload=true
+summary complete received=true
+summary init received=false
+summary error received=false
+summary unload requested=true
+summary target frames=0/0
+summary target loadedMarker=undefined
+PRELOAD_PROGRESS_UNLOAD_TRACE_FINISHED
