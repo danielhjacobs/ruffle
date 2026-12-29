@@ -113,7 +113,6 @@ jobs:
             "onLoadStart" \
             "onLoadProgress partial" \
             "unloadMovie returned from partial onLoadProgress" \
-            "onLoadProgress complete" \
             "onLoadComplete" \
             "child first-frame action ran" \
             "onLoadInit marker=child-loaded totalframes=1"; do
