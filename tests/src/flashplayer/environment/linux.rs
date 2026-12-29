@@ -92,11 +92,7 @@ impl PlayerEnvironment {
             return wine.command(&self.player, swf);
         }
         let mut command = Command::new(&self.player);
-        // A conformance fixture may be served from a local HTTP origin so
-        // that its own MovieClipLoader requests use the same security domain.
-        let movie_arg = std::env::var_os("RUFFLE_FLASH_PLAYER_URL")
-            .unwrap_or_else(|| swf.as_os_str().to_owned());
-        command.arg(movie_arg).envs(&self.env);
+        command.arg(swf).envs(&self.env);
         command
     }
 }
