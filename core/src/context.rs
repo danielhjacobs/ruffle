@@ -519,8 +519,12 @@ pub struct QueuedAction<'gc> {
 pub enum ActionPriority {
     /// AVM1 `initialize` clip events. Run first.
     Initialize,
+    /// Unload callbacks that must run before first-frame construction.
+    BeforeFirstFrameUnload,
     /// `MovieClip` construction actions.
     Construct,
+    /// Final unload-state actions after construction.
+    AfterLoadCompleteUnload,
     /// Normal frame/event actions, method calls and listener notifications.
     Default,
     /// Deferred unloadMovie operations. Run after all other queued actions.
@@ -533,6 +537,12 @@ pub enum ActionPriority {
 pub struct ActionQueue<'gc> {
     /// Each priority is kept in a separate bucket.
     action_queue: EnumMap<ActionPriority, VecDeque<QueuedAction<'gc>>>,
+
+    /// Whether the frame-end action queue is currently being drained.
+    frame_end_actions_running: bool,
+
+    /// Nesting depth of AVM1 timeline actions currently being executed.
+    frame_action_depth: u16,
 }
 
 impl<'gc> ActionQueue<'gc> {
@@ -542,7 +552,32 @@ impl<'gc> ActionQueue<'gc> {
     pub fn new() -> Self {
         Self {
             action_queue: EnumMap::from_fn(|_| VecDeque::with_capacity(Self::DEFAULT_CAPACITY)),
+            frame_end_actions_running: false,
+            frame_action_depth: 0,
         }
+    }
+
+    pub(crate) fn set_frame_end_actions_running(&mut self, running: bool) {
+        self.frame_end_actions_running = running;
+    }
+
+    pub(crate) fn is_frame_end_actions_running(&self) -> bool {
+        self.frame_end_actions_running
+    }
+
+    pub(crate) fn begin_frame_action(&mut self) {
+        self.frame_action_depth = self
+            .frame_action_depth
+            .checked_add(1)
+            .expect("AVM1 frame action nesting overflow");
+    }
+
+    pub(crate) fn end_frame_action(&mut self) {
+        self.frame_action_depth -= 1;
+    }
+
+    pub(crate) fn is_frame_action_running(&self) -> bool {
+        self.frame_action_depth > 0
     }
 
     /// Queues an action to run for the given movie clip.
@@ -572,7 +607,17 @@ impl<'gc> ActionQueue<'gc> {
         is_unload: bool,
         is_delayed_removal: bool,
     ) {
-        let priority = action_type.priority();
+        // Flash dispatches onUnload before the loaded child's first frame when
+        // unloadMovie was requested from MovieClipLoader.onLoadProgress.
+        let priority = if is_unload
+            && clip
+                .as_movie_clip()
+                .is_some_and(|clip| clip.avm1_unload_callbacks_before_frame())
+        {
+            ActionPriority::BeforeFirstFrameUnload
+        } else {
+            action_type.priority()
+        };
         let queue = &mut self.action_queue[priority];
 
         // Insert delayed-removal unload callbacks ahead of ordinary unload
@@ -742,6 +787,7 @@ pub enum ActionType<'gc> {
     ConstructAvm1UnloadedMovieClip {
         movie: SwfMovie<'gc>,
         generation: u32,
+        before_frame: bool,
     },
 
     /// Publish the fresh AVM1 state after the old unload handlers run.
@@ -749,6 +795,7 @@ pub enum ActionType<'gc> {
         movie: SwfMovie<'gc>,
         object: Avm1Object<'gc>,
         generation: u32,
+        before_frame: bool,
     },
 
     /// Perform unloadMovie after actions already queued for the current frame.
@@ -783,6 +830,9 @@ impl ActionType<'_> {
             ActionType::Construct { .. } | ActionType::ConstructAvm1UnloadedMovieClip { .. } => {
                 ActionPriority::Construct
             }
+            ActionType::FinishAvm1Unload {
+                before_frame: true, ..
+            } => ActionPriority::AfterLoadCompleteUnload,
             ActionType::PerformAvm1UnloadMovie { .. } => ActionPriority::Unload,
             _ => ActionPriority::Default,
         }
