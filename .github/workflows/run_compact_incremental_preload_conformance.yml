@@ -14,5 +14,5 @@ jobs:
     with:
       test_path: avm1/moviecliploader_unload_during_incremental_preload
       flash_completion_marker: PRELOAD_PROGRESS_UNLOAD_TRACE_FINISHED
-      checkout_ref: e0eddd2a4bf1e41a064aa903f5ddc75b5df16370
-      artifact_suffix: compact-64k-fixture
+      checkout_ref: 21d84a2289232337e0e3045aaabf455e6cf9a8df
+      artifact_suffix: simplified-compact-64k
