@@ -212,9 +212,6 @@ pub struct MovieClipData<'gc> {
     /// belonging to an earlier operation.
     avm1_unload_generation: Cell<u32>,
 
-    /// Whether unload callbacks are being queued ahead of loaded content's first frame.
-    avm1_unload_callbacks_before_frame: Cell<bool>,
-
     /// Whether an onUnload event has already been queued for the current script state.
     avm1_unload_event_dispatched: Cell<bool>,
 
@@ -291,7 +288,6 @@ impl<'gc> MovieClipData<'gc> {
             object2: Lock::new(None),
             avm1_unload_state: Cell::new(Avm1UnloadState::Active),
             avm1_unload_generation: Cell::new(0),
-            avm1_unload_callbacks_before_frame: Cell::new(false),
             avm1_unload_event_dispatched: Cell::new(false),
             clip_event_handlers: OnceCell::new(),
             clip_event_flags: Cell::new(ClipEventFlag::empty()),
@@ -2654,19 +2650,6 @@ impl<'gc> MovieClip<'gc> {
         }
     }
 
-    fn set_avm1_unload_callbacks_before_frame_recursive(self, before_frame: bool) {
-        self.0.avm1_unload_callbacks_before_frame.set(before_frame);
-        for child in self.iter_render_list() {
-            if let Some(child) = child.as_movie_clip() {
-                child.set_avm1_unload_callbacks_before_frame_recursive(before_frame);
-            }
-        }
-    }
-
-    pub(crate) fn avm1_unload_callbacks_before_frame(self) -> bool {
-        self.0.avm1_unload_callbacks_before_frame.get()
-    }
-
     pub(crate) fn perform_avm1_unload_movie(
         self,
         context: &mut UpdateContext<'gc>,
@@ -2758,9 +2741,7 @@ impl<'gc> MovieClip<'gc> {
             // Flash dispatches onUnload after MovieClipLoader.onLoadComplete,
             // but before the loaded child's first-frame actions. This must also
             // happen synchronously for root clips, whose final unload runs async.
-            self.set_avm1_unload_callbacks_before_frame_recursive(true);
             self.dispatch_avm1_unload_events_recursive(context, true);
-            self.set_avm1_unload_callbacks_before_frame_recursive(false);
 
             // The actual removal runs at frame end, after the loaded movie's
             // first-frame actions. The event guard prevents duplicate onUnload.
@@ -2788,9 +2769,8 @@ impl<'gc> MovieClip<'gc> {
                         if mc.0.avm1_unload_generation.get() == generation
                             && mc.0.avm1_unload_state.get().is_pending()
                         {
-                            mc.set_avm1_unload_callbacks_before_frame_recursive(false);
                             mc.avm1_unload(uc, true);
-                            mc.transform_to_unloaded_state(uc, generation, false);
+                            mc.transform_to_unloaded_state(uc, generation);
 
                             // Cancel started loads whose responses have not
                             // yet been processed when the deferred unload runs.
@@ -2804,9 +2784,8 @@ impl<'gc> MovieClip<'gc> {
 
             context.navigator.spawn_future(future);
         } else {
-            self.set_avm1_unload_callbacks_before_frame_recursive(false);
             self.avm1_unload(context, true);
-            self.transform_to_unloaded_state(context, generation, false);
+            self.transform_to_unloaded_state(context, generation);
 
             // Cancel started loads whose responses have not yet been processed
             // when the deferred unload runs.
@@ -2837,7 +2816,7 @@ impl<'gc> MovieClip<'gc> {
         }
 
         if dispatch_unload_events && !self.avm1_pending_removal() {
-            self.event_dispatch(context, ClipEvent::Unload);
+            self.event_dispatch_before_first_frame_unload(context, ClipEvent::Unload);
         }
     }
 
@@ -2876,7 +2855,6 @@ impl<'gc> MovieClip<'gc> {
         self,
         context: &mut UpdateContext<'gc>,
         generation: u32,
-        before_frame: bool,
     ) {
         // Child clips get an empty movie stub so their unloaded-state properties
         // remain distinct from their parent's timeline. Library lookups fall back
@@ -2905,7 +2883,6 @@ impl<'gc> MovieClip<'gc> {
             ActionType::ConstructAvm1UnloadedMovieClip {
                 movie: self.movie(),
                 generation,
-                before_frame,
             },
             true,
         );
@@ -2916,7 +2893,6 @@ impl<'gc> MovieClip<'gc> {
         context: &mut UpdateContext<'gc>,
         movie: SwfMovie<'gc>,
         generation: u32,
-        before_frame: bool,
     ) {
         if self.0.avm1_unload_generation.get() != generation
             || self.0.avm1_unload_state.get() != Avm1UnloadState::UnloadedPendingCallbacks
@@ -2959,7 +2935,6 @@ impl<'gc> MovieClip<'gc> {
                 movie,
                 object,
                 generation,
-                before_frame,
             },
             true,
         );
@@ -3463,7 +3438,15 @@ impl<'gc> MovieClip<'gc> {
         context: &mut UpdateContext<'gc>,
         event: ClipEvent<'gc>,
     ) -> ClipEventResult {
-        self.event_dispatch_inner(context, event, true)
+        self.event_dispatch_inner(context, event, true, false)
+    }
+
+    fn event_dispatch_before_first_frame_unload(
+        self,
+        context: &mut UpdateContext<'gc>,
+        event: ClipEvent<'gc>,
+    ) -> ClipEventResult {
+        self.event_dispatch_inner(context, event, false, true)
     }
 
     fn event_dispatch_inner(
@@ -3471,6 +3454,7 @@ impl<'gc> MovieClip<'gc> {
         context: &mut UpdateContext<'gc>,
         event: ClipEvent<'gc>,
         is_delayed_removal: bool,
+        before_first_frame_unload: bool,
     ) -> ClipEventResult {
         let frame_name = match event {
             ClipEvent::RollOut { .. } | ClipEvent::ReleaseOutside => Some(WStr::from_units(b"_up")),
@@ -3528,6 +3512,10 @@ impl<'gc> MovieClip<'gc> {
                         context
                             .action_queue
                             .queue_delayed_removal_action(self.into(), action_type);
+                    } else if before_first_frame_unload {
+                        context
+                            .action_queue
+                            .queue_action_before_first_frame_unload(self.into(), action_type);
                     } else {
                         context.action_queue.queue_action(
                             self.into(),
@@ -3553,6 +3541,10 @@ impl<'gc> MovieClip<'gc> {
                     context
                         .action_queue
                         .queue_delayed_removal_action(self.into(), action_type);
+                } else if before_first_frame_unload {
+                    context
+                        .action_queue
+                        .queue_action_before_first_frame_unload(self.into(), action_type);
                 } else {
                     context.action_queue.queue_action(
                         self.into(),
@@ -3606,7 +3598,7 @@ impl<'gc> TInteractiveObject<'gc> for MovieClip<'gc> {
         context: &mut UpdateContext<'gc>,
         event: ClipEvent<'gc>,
     ) -> ClipEventResult {
-        self.event_dispatch_inner(context, event, false)
+        self.event_dispatch_inner(context, event, false, false)
     }
 
     fn mouse_pick_avm1(

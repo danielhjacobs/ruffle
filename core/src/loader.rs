@@ -228,6 +228,23 @@ struct DeferredAvm1Unload<'gc> {
     resolver_base_clip: DisplayObject<'gc>,
 }
 
+#[derive(Collect, Clone, Copy)]
+#[collect(require_static)]
+enum Avm1LoaderCallbackPhase {
+    None,
+    LoadStart,
+    LoadProgress,
+}
+
+#[derive(Collect, Clone, Copy)]
+#[collect(no_drop)]
+enum Avm1LoaderUnloadRequest<'gc> {
+    None,
+    LoadStart,
+    LoadProgress(DeferredAvm1Unload<'gc>),
+    CompletedWithoutLoadInit,
+}
+
 /// Holds all in-progress loads for the player.
 #[derive(Collect)]
 #[collect(no_drop)]
@@ -283,9 +300,9 @@ impl<'gc> LoadManager<'gc> {
         for loader in self.0.values_mut() {
             if DisplayObject::ptr_eq(loader.target_clip, target_clip)
                 && matches!(&loader.vm_data, MovieLoaderVMData::Avm1 { .. })
-                && loader.load_start_callback_running
+                && matches!(loader.callback_phase, Avm1LoaderCallbackPhase::LoadStart)
             {
-                loader.unload_requested_during_load_start = true;
+                loader.avm1_unload_request = Avm1LoaderUnloadRequest::LoadStart;
                 break;
             }
         }
@@ -306,14 +323,15 @@ impl<'gc> LoadManager<'gc> {
         for loader in self.0.values_mut() {
             if DisplayObject::ptr_eq(loader.target_clip, target_clip)
                 && matches!(&loader.vm_data, MovieLoaderVMData::Avm1 { .. })
-                && loader.load_progress_callback_running
+                && matches!(loader.callback_phase, Avm1LoaderCallbackPhase::LoadProgress)
             {
-                loader.deferred_progress_unload = Some(DeferredAvm1Unload {
-                    generation,
-                    target,
-                    resolver_base_clip,
-                });
-                loader.suppress_load_init = true;
+                loader.avm1_unload_request = Avm1LoaderUnloadRequest::LoadProgress(
+                    DeferredAvm1Unload {
+                        generation,
+                        target,
+                        resolver_base_clip,
+                    },
+                );
                 return true;
             }
         }
@@ -413,11 +431,8 @@ impl<'gc> LoadManager<'gc> {
             movie: None,
             cancelled: false,
             load_start_dispatched: false,
-            load_start_callback_running: false,
-            load_progress_callback_running: false,
-            unload_requested_during_load_start: false,
-            deferred_progress_unload: None,
-            suppress_load_init: false,
+            callback_phase: Avm1LoaderCallbackPhase::None,
+            avm1_unload_request: Avm1LoaderUnloadRequest::None,
         };
 
         let handle = self.add_loader(loader);
@@ -512,11 +527,8 @@ impl<'gc> LoadManager<'gc> {
             movie: None,
             cancelled: false,
             load_start_dispatched: false,
-            load_start_callback_running: false,
-            load_progress_callback_running: false,
-            unload_requested_during_load_start: false,
-            deferred_progress_unload: None,
-            suppress_load_init: false,
+            callback_phase: Avm1LoaderCallbackPhase::None,
+            avm1_unload_request: Avm1LoaderUnloadRequest::None,
         };
         let handle = context.load_manager.add_loader(loader);
         MovieLoader::movie_loader_bytes(handle, context, loader_url, bytes)
@@ -712,20 +724,11 @@ pub struct MovieLoader<'gc> {
     /// deferred unload cancels it only if its response has not been processed yet.
     load_start_dispatched: bool,
 
-    /// Whether execution is currently inside the synchronous onLoadStart callback.
-    load_start_callback_running: bool,
+    /// The AVM1 listener callback currently being invoked, if any.
+    callback_phase: Avm1LoaderCallbackPhase,
 
-    /// Whether execution is currently inside the synchronous onLoadProgress callback.
-    load_progress_callback_running: bool,
-
-    /// Whether unloadMovie was requested from onLoadStart.
-    unload_requested_during_load_start: bool,
-
-    /// An unload requested from onLoadProgress is performed after onLoadComplete.
-    deferred_progress_unload: Option<DeferredAvm1Unload<'gc>>,
-
-    /// Whether this successful load should omit the AVM1 onLoadInit callback.
-    suppress_load_init: bool,
+    /// An unloadMovie request made during an AVM1 loader callback.
+    avm1_unload_request: Avm1LoaderUnloadRequest<'gc>,
 }
 
 impl<'gc> MovieLoader<'gc> {
@@ -798,8 +801,10 @@ impl<'gc> MovieLoader<'gc> {
                     .load_manager
                     .get_loader(handle)
                     .is_some_and(|loader| {
-                        loader.unload_requested_during_load_start
-                            && matches!(loader.vm_data, MovieLoaderVMData::Avm1 { .. })
+                        matches!(
+                            loader.avm1_unload_request,
+                            Avm1LoaderUnloadRequest::LoadStart
+                        ) && matches!(loader.vm_data, MovieLoaderVMData::Avm1 { .. })
                     })
                     && mc.is_avm1_unload_pending();
 
@@ -1889,7 +1894,11 @@ impl<'gc> MovieLoader<'gc> {
             // Track that onLoadStart began. The deferred unload can still cancel
             // the load if its response has not been processed when that unload runs.
             loader.load_start_dispatched = true;
-            loader.load_start_callback_running = matches!(vm_data, MovieLoaderVMData::Avm1 { .. });
+            loader.callback_phase = if matches!(vm_data, MovieLoaderVMData::Avm1 { .. }) {
+                Avm1LoaderCallbackPhase::LoadStart
+            } else {
+                Avm1LoaderCallbackPhase::None
+            };
         }
 
         match vm_data {
@@ -1917,7 +1926,7 @@ impl<'gc> MovieLoader<'gc> {
         }
 
         if let Some(loader) = uc.load_manager.get_loader_mut(handle) {
-            loader.load_start_callback_running = false;
+            loader.callback_phase = Avm1LoaderCallbackPhase::None;
         }
 
         Ok(())
@@ -2319,7 +2328,7 @@ impl<'gc> MovieLoader<'gc> {
             } => {
                 if let Some(broadcaster) = broadcaster {
                     if let Some(loader) = uc.load_manager.get_loader_mut(handle) {
-                        loader.load_progress_callback_running = true;
+                        loader.callback_phase = Avm1LoaderCallbackPhase::LoadProgress;
                     }
 
                     Avm1::run_stack_frame_for_method(
@@ -2337,7 +2346,7 @@ impl<'gc> MovieLoader<'gc> {
                     );
 
                     if let Some(loader) = uc.load_manager.get_loader_mut(handle) {
-                        loader.load_progress_callback_running = false;
+                        loader.callback_phase = Avm1LoaderCallbackPhase::None;
                     }
                 }
             }
@@ -2523,7 +2532,14 @@ impl<'gc> MovieLoader<'gc> {
         let deferred_progress_unload = {
             let loader = uc.load_manager.get_loader_mut(handle).unwrap();
             loader.loader_status = LoaderStatus::Succeeded;
-            loader.deferred_progress_unload.take()
+            match loader.avm1_unload_request {
+                Avm1LoaderUnloadRequest::LoadProgress(deferred_unload) => {
+                    loader.avm1_unload_request =
+                        Avm1LoaderUnloadRequest::CompletedWithoutLoadInit;
+                    Some(deferred_unload)
+                }
+                _ => None,
+            }
         };
 
         if let Some(deferred_unload) = deferred_progress_unload {
@@ -2693,8 +2709,10 @@ impl<'gc> MovieLoader<'gc> {
             LoaderStatus::Failed => true,
             LoaderStatus::Succeeded => {
                 // AVM2 is handled separately
-                if !self.suppress_load_init
-                    && let MovieLoaderVMData::Avm1 {
+                if !matches!(
+                    self.avm1_unload_request,
+                    Avm1LoaderUnloadRequest::CompletedWithoutLoadInit
+                ) && let MovieLoaderVMData::Avm1 {
                         broadcaster: Some(broadcaster),
                         base_clip,
                     } = self.vm_data

@@ -2302,18 +2302,9 @@ impl Player {
                 }
 
                 // Reconstruct and publish fresh AVM1 state during unloadMovie.
-                ActionType::ConstructAvm1UnloadedMovieClip {
-                    movie,
-                    generation,
-                    before_frame,
-                } => {
+                ActionType::ConstructAvm1UnloadedMovieClip { movie, generation } => {
                     if let Some(clip) = action.clip.as_movie_clip() {
-                        clip.construct_avm1_unloaded_movie(
-                            context,
-                            movie,
-                            generation,
-                            before_frame,
-                        );
+                        clip.construct_avm1_unloaded_movie(context, movie, generation);
                     }
                 }
 
@@ -2321,7 +2312,6 @@ impl Player {
                     movie,
                     object,
                     generation,
-                    before_frame: _,
                 } => {
                     if let Some(clip) = action.clip.as_movie_clip() {
                         clip.finish_avm1_unload(context, movie, object, generation);
