@@ -53,6 +53,9 @@ trace("loadClip returned");
 
 this.onEnterFrame = function() {
     frame++;
+    if (frame % 30 == 0) {
+        trace("poll frame=" + frame);
+    }
     if (frame == 210) {
         trace("summary progress callback after unload=" + progressAfterUnload);
         trace("summary complete received=" + completeReceived);
