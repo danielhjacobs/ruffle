@@ -5,15 +5,16 @@ if (_global.unloadGuardSameInstancePhase == undefined) {
     _global.unloadGuardSameInstanceTicks = 0;
     _global.unloadGuardSameInstanceOriginal = target;
 
-    // These are native display-object transforms, not properties stored only
-    // on the AVM1 script object. unloadMovie replaces the script state, but a
-    // retained native MovieClip should keep its transform across the parent's
-    // timeline rewind. A newly constructed symbol instance starts at 0,0.
+    // An unloaded MovieClip keeps its native display state across a parent
+    // timeline rewind. Check both its position and alpha: the frame-1
+    // PlaceObject tag does not specify either property.
     target._x = 137;
     target._y = 91;
+    target._alpha = 40;
 
     trace("original target depth=" + target.getDepth());
-    trace("original target transform=" + target._x + "," + target._y);
+    trace("original target display properties="
+        + target._x + "," + target._y + "," + target._alpha);
 
     this.onEnterFrame = function() {
         _global.unloadGuardSameInstanceTicks++;
@@ -26,8 +27,8 @@ if (_global.unloadGuardSameInstancePhase == undefined) {
         } else if (_global.unloadGuardSameInstancePhase == 1
             && target._totalframes == 0) {
             _global.unloadGuardSameInstancePhase = 2;
-            trace("native transform immediately after unload="
-                + target._x + "," + target._y);
+            trace("display properties immediately after unload="
+                + target._x + "," + target._y + "," + target._alpha);
             trace("unload completed; rewind parent timeline");
 
             this.gotoAndStop(1);
@@ -38,19 +39,22 @@ if (_global.unloadGuardSameInstancePhase == undefined) {
             var emptyTimelinePreserved = restored._totalframes == 0;
             var xPreserved = restored._x == 137;
             var yPreserved = restored._y == 91;
+            var alphaPreserved = restored._alpha == 40;
 
             trace("target totalframes after rewind=" + restored._totalframes);
             trace("retained MovieClip reference equality=" + samePathReference);
-            trace("native transform after rewind=" + restored._x + "," + restored._y);
+            trace("display properties after rewind="
+                + restored._x + "," + restored._y + "," + restored._alpha);
 
-            // Reference equality alone is insufficient here because AVM1
-            // MovieClip references compare their paths. The unloaded timeline
-            // and native transform together distinguish the same display
-            // object from a newly constructed clip at the same depth.
+            // AVM1 MovieClip references compare by path, so equality alone
+            // cannot distinguish the retained display object from a new
+            // timeline instance. The empty timeline and display properties
+            // verify the state that Flash Player preserves on the same clip.
             if (samePathReference
                 && emptyTimelinePreserved
                 && xPreserved
-                && yPreserved) {
+                && yPreserved
+                && alphaPreserved) {
                 trace("UNLOAD_EVENT_GUARD_SAME_INSTANCE_COMPLETE");
             } else {
                 trace("UNLOAD_EVENT_GUARD_SAME_INSTANCE_FAILED");

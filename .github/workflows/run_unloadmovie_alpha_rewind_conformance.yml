@@ -1,0 +1,14 @@
+name: UnloadMovie native alpha rewind conformance
+
+on:
+  push:
+    branches:
+      - conformance/unloadmovie-alpha-rewind-5099594834
+
+jobs:
+  native-alpha-rewind:
+    uses: ./.github/workflows/flash_player_conformance.yml
+    with:
+      test_path: avm1/unload_movie_rewind_native_state
+      flash_completion_marker: UNLOAD_EVENT_GUARD_SAME_INSTANCE_COMPLETE
+      artifact_suffix: unloadmovie-native-alpha-rewind
