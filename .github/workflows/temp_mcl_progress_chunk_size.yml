@@ -11,6 +11,6 @@ jobs:
     uses: danielhjacobs/ruffle/.github/workflows/flash_player_conformance.yml@a4697e06d263b800b17145fe1833ca06897ccdb2
     with:
       test_path: avm1/moviecliploader_unload_during_incremental_preload
-      flash_completion_marker: MCL_PROGRESS_CHUNK_SIZE_COMPLETE
+      flash_completion_marker: MCL_PROGRESS_ONCE_COMPLETE
       checkout_ref: ${{ github.sha }}
       artifact_suffix: mcl-progress-chunk-size
