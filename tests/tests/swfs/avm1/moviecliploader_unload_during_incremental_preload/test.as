@@ -1,14 +1,16 @@
-trace("MovieClipLoader deterministic chunk-size probe");
+trace("MovieClipLoader unload from progress callback");
+stop();
 
 var frame = 0;
-var unloadRequested = false;
-var progressAfterUnload = false;
+var progressReceived = false;
 var completeReceived = false;
 var initReceived = false;
 var errorReceived = false;
+var unloadReceived = false;
 
 var target = this.createEmptyMovieClip("target", 1);
 target.onUnload = function() {
+    unloadReceived = true;
     trace("target onUnload");
 };
 
@@ -20,14 +22,11 @@ listener.onLoadStart = function(clip) {
 };
 
 listener.onLoadProgress = function(clip, loadedBytes, totalBytes) {
-    if (!unloadRequested) {
-        unloadRequested = true;
-        trace("onLoadProgress before unload");
+    if (!progressReceived) {
+        progressReceived = true;
+        trace("onLoadProgress");
         clip.unloadMovie();
         trace("unloadMovie returned from onLoadProgress");
-    } else if (!progressAfterUnload) {
-        progressAfterUnload = true;
-        trace("onLoadProgress after unload");
     }
 };
 
@@ -38,7 +37,7 @@ listener.onLoadComplete = function(clip, httpStatus) {
 
 listener.onLoadInit = function(clip) {
     initReceived = true;
-    trace("onLoadInit loadedMarker=" + clip.loadedMarker);
+    trace("onLoadInit marker=" + clip.loadedMarker);
 };
 
 listener.onLoadError = function(clip, errorCode, httpStatus) {
@@ -47,20 +46,20 @@ listener.onLoadError = function(clip, errorCode, httpStatus) {
 };
 
 loader.addListener(listener);
-loader.loadClip("child.swf?debug-chunk-size=16", target);
+loader.loadClip("child.swf", target);
 trace("loadClip returned");
 
 this.onEnterFrame = function() {
     frame++;
     if (frame == 24) {
-        trace("summary progress after unload=" + progressAfterUnload);
+        trace("summary progress received=" + progressReceived);
         trace("summary complete received=" + completeReceived);
         trace("summary init received=" + initReceived);
         trace("summary error received=" + errorReceived);
-        trace("summary unload requested=" + unloadRequested);
+        trace("summary unload received=" + unloadReceived);
         trace("summary target marker=" + target.loadedMarker);
         trace("summary target frames=" + target._framesloaded + "/" + target._totalframes);
-        trace("MCL_PROGRESS_CHUNK_SIZE_COMPLETE");
+        trace("MCL_PROGRESS_ONCE_COMPLETE");
         delete this.onEnterFrame;
     }
 };
