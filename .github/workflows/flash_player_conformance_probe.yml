@@ -7,7 +7,7 @@ on:
       - "probe/preload-base-*"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test:
@@ -226,6 +226,22 @@ jobs:
             verification_status=$?
             echo "Ruffle did not match its captured trace baseline." >&2
             exit "$verification_status"
+          fi
+
+      - name: Persist generated fixture files to the probe branch
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add "$TEST_DIR/child.swf"
+          if [[ -f "$TEST_DIR/output.ruffle.txt" ]]; then
+            git add "$TEST_DIR/output.ruffle.txt"
+          fi
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "ci: Persist generated compact preload outputs"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
 
       - name: Collect test sources and generated output
