@@ -1,11 +1,11 @@
-trace("MovieClipLoader unload during incremental preload test started");
+trace("MovieClipLoader deterministic chunk-size probe");
 
 var frame = 0;
+var unloadRequested = false;
 var progressAfterUnload = false;
 var completeReceived = false;
 var initReceived = false;
 var errorReceived = false;
-var unloadRequested = false;
 
 var target = this.createEmptyMovieClip("target", 1);
 target.onUnload = function() {
@@ -21,9 +21,8 @@ listener.onLoadStart = function(clip) {
 
 listener.onLoadProgress = function(clip, loadedBytes, totalBytes) {
     if (!unloadRequested) {
-        trace("onLoadProgress before unload");
         unloadRequested = true;
-        trace("unload requested from onLoadProgress");
+        trace("onLoadProgress before unload");
         clip.unloadMovie();
         trace("unloadMovie returned from onLoadProgress");
     } else if (!progressAfterUnload) {
@@ -48,20 +47,20 @@ listener.onLoadError = function(clip, errorCode, httpStatus) {
 };
 
 loader.addListener(listener);
-loader.loadClip("child.swf", target);
+loader.loadClip("child.swf?debug-chunk-size=16", target);
 trace("loadClip returned");
 
 this.onEnterFrame = function() {
     frame++;
-    if (frame == 210) {
-        trace("summary progress callback after unload=" + progressAfterUnload);
+    if (frame == 24) {
+        trace("summary progress after unload=" + progressAfterUnload);
         trace("summary complete received=" + completeReceived);
         trace("summary init received=" + initReceived);
         trace("summary error received=" + errorReceived);
         trace("summary unload requested=" + unloadRequested);
+        trace("summary target marker=" + target.loadedMarker);
         trace("summary target frames=" + target._framesloaded + "/" + target._totalframes);
-        trace("summary target loadedMarker=" + target.loadedMarker);
-        trace("PRELOAD_PROGRESS_UNLOAD_TRACE_FINISHED");
+        trace("MCL_PROGRESS_CHUNK_SIZE_COMPLETE");
         delete this.onEnterFrame;
     }
 };
