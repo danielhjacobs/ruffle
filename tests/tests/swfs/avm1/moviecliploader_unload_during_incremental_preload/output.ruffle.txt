@@ -5,10 +5,11 @@ onLoadStart
 onLoadProgress before unload
 unload requested from onLoadProgress
 unloadMovie returned from onLoadProgress
+onLoadProgress after unload
 onLoadComplete status=0
 incremental child first frame initialized
 onLoadInit loadedMarker=child-ready
-summary progress callback after unload=false
+summary progress callback after unload=true
 summary complete received=true
 summary init received=true
 summary error received=false
