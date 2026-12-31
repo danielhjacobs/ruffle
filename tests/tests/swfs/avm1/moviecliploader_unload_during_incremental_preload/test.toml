@@ -12,7 +12,7 @@ use_network = true
 
 [[compilers]]
 type = "Rascal"
-target = "child.swf"
+target = "127.0.0.1/child.swf"
 scripts = ["child.as"]
 swf_version = 8
 frame_rate = 12.0

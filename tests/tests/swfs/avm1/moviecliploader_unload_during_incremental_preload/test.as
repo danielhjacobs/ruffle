@@ -46,7 +46,7 @@ listener.onLoadError = function(clip, errorCode, httpStatus) {
 };
 
 loader.addListener(listener);
-loader.loadClip("child.swf?debug-chunk-size=16", target);
+loader.loadClip("127.0.0.1/child.swf", target);
 trace("loadClip returned");
 
 this.onEnterFrame = function() {
