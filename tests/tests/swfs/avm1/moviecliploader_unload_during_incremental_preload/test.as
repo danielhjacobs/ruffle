@@ -27,6 +27,8 @@ listener.onLoadProgress = function(clip, loadedBytes, totalBytes) {
         trace("onLoadProgress");
         clip.unloadMovie();
         trace("unloadMovie returned from onLoadProgress");
+    } else {
+        trace("onLoadProgress after unload");
     }
 };
 
@@ -46,7 +48,7 @@ listener.onLoadError = function(clip, errorCode, httpStatus) {
 };
 
 loader.addListener(listener);
-loader.loadClip("127.0.0.1/child.swf", target);
+loader.loadClip("127.0.0.1/child.swf?debug-chunk-size=16", target);
 trace("loadClip returned");
 
 this.onEnterFrame = function() {
