@@ -74,7 +74,7 @@ jobs:
           git add "$FIXTURE/test.toml"
           git commit --amend --no-edit
           test "$(git rev-list --count upstream/master..HEAD)" = 10
-          test "$(git rev-parse HEAD~9)" = "$(git rev-parse upstream/master)"
+          test "$(git rev-parse HEAD~10)" = "$(git rev-parse upstream/master)"
           test "$(git show HEAD:"$FIXTURE/test.toml" | grep -c '^known_failure = true$')" = 0
           test "$(git show HEAD:"$FIXTURE/test.toml" | grep '^num_ticks = ')" = "num_ticks = 40"
           ! git cat-file -e "HEAD:$FIXTURE/child.swfasm"
