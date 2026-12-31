@@ -35,7 +35,7 @@ jobs:
           test "$(git rev-parse refs/remotes/origin/pr25750)" = "$OLD_TEST_HEAD"
 
           git checkout -B work "$OLD_HEAD"
-          GIT_SEQUENCE_EDITOR='sed -i -e "1s/^pick /edit /" -e "10s/^pick /edit /"' \
+          GIT_SEQUENCE_EDITOR='sed -i -e "1s/^pick /edit /"' \
             GIT_EDITOR=true git rebase -i --onto upstream/master "$OLD_BASE"
 
           FIXTURE=tests/tests/swfs/avm1/moviecliploader_unload_during_incremental_preload
@@ -73,8 +73,6 @@ jobs:
           sed -i 's/^num_ticks = 230$/num_ticks = 40/' "$FIXTURE/test.toml"
           git add "$FIXTURE/test.toml"
           git commit --amend --no-edit
-          GIT_EDITOR=true git rebase --continue
-
           test "$(git rev-list --count upstream/master..HEAD)" = 10
           test "$(git rev-parse HEAD~9)" = "$(git rev-parse upstream/master)"
           test "$(git show HEAD:"$FIXTURE/test.toml" | grep -c '^known_failure = true$')" = 0
