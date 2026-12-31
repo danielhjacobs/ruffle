@@ -86,7 +86,4 @@ jobs:
           echo "FIRST_COMMIT=$FIRST_COMMIT"
           echo "REBASED_BASE=$(git rev-parse upstream/master)"
           git log --oneline --reverse upstream/master..HEAD
-          git push origin HEAD:refs/heads/tests/avm1-unload-movie-library \
-            --force-with-lease=refs/heads/tests/avm1-unload-movie-library:$OLD_HEAD
-          git push origin "$FIRST_COMMIT":refs/heads/tests/avm1-unload-movie-regressions \
-            --force-with-lease=refs/heads/tests/avm1-unload-movie-regressions:$OLD_TEST_HEAD
+          git push origin HEAD:refs/heads/rebase/updated-unload-pr25656
