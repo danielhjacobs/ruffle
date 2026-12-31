@@ -3,7 +3,7 @@ name: Flash Player conformance test
 on:
   push:
     branches:
-      - "probe/preload-fixture-original-test-*"
+      - "probe/preload-fixture-*"
 
 permissions:
   contents: read
