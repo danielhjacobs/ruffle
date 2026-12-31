@@ -127,6 +127,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          rm -f "$TEST_DIR/output.ruffle.txt"
 
           run_ruffle() {
             local log_file="$1"
