@@ -2,7 +2,8 @@ trace("MovieClipLoader unload from progress callback");
 stop();
 
 var frame = 0;
-var progressReceived = false;
+var progressAfterUnload = false;
+var unloadRequested = false;
 var completeReceived = false;
 var initReceived = false;
 var errorReceived = false;
@@ -22,12 +23,13 @@ listener.onLoadStart = function(clip) {
 };
 
 listener.onLoadProgress = function(clip, loadedBytes, totalBytes) {
-    if (!progressReceived) {
-        progressReceived = true;
-        trace("onLoadProgress");
+    if (!unloadRequested) {
+        unloadRequested = true;
+        trace("onLoadProgress before unload");
         clip.unloadMovie();
         trace("unloadMovie returned from onLoadProgress");
-    } else {
+    } else if (!progressAfterUnload) {
+        progressAfterUnload = true;
         trace("onLoadProgress after unload");
     }
 };
@@ -54,7 +56,7 @@ trace("loadClip returned");
 this.onEnterFrame = function() {
     frame++;
     if (frame == 24) {
-        trace("summary progress received=" + progressReceived);
+        trace("summary progress after unload=" + progressAfterUnload);
         trace("summary complete received=" + completeReceived);
         trace("summary init received=" + initReceived);
         trace("summary error received=" + errorReceived);
