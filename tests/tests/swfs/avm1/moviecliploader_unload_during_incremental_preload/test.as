@@ -53,7 +53,7 @@ trace("loadClip returned");
 
 this.onEnterFrame = function() {
     frame++;
-    if (frame == 210) {
+    if (frame == 75) {
         trace("summary progress callback after unload=" + progressAfterUnload);
         trace("summary complete received=" + completeReceived);
         trace("summary init received=" + initReceived);
