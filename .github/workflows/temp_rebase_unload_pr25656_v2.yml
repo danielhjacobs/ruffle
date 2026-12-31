@@ -1,0 +1,94 @@
+name: Temporary rebase of AVM1 unload PR (retry)
+
+on:
+  push:
+    branches:
+      - rebase/unload-pr25656-v2
+
+permissions:
+  contents: write
+
+jobs:
+  rebase:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Replay ten commits onto current upstream master
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/ruffle-rs/ruffle.git
+          git fetch upstream master --no-tags
+          git fetch origin refs/heads/tests/avm1-unload-movie-library:refs/remotes/origin/pr25656
+          git fetch origin refs/heads/tests/avm1-unload-movie-regressions:refs/remotes/origin/pr25750
+          git fetch origin refs/heads/conformance/mcl-progress-chunk-size-head:refs/remotes/origin/compact-fixture
+
+          OLD_HEAD=77358d3a066cd56a24188d1822d9f350190dc02d
+          OLD_TEST_HEAD=7c279e40edafe4186e5211c5c67842e1d6a9a4b3
+          OLD_BASE=4ab5d206d5197b50a78733afa7ba8dfa17db017a
+          test "$(git rev-parse refs/remotes/origin/pr25656)" = "$OLD_HEAD"
+          test "$(git rev-parse refs/remotes/origin/pr25750)" = "$OLD_TEST_HEAD"
+
+          git checkout -B work "$OLD_HEAD"
+          GIT_SEQUENCE_EDITOR='sed -i -e "1s/^pick /edit /" -e "10s/^pick /edit /"' \
+            GIT_EDITOR=true git rebase -i --onto upstream/master "$OLD_BASE"
+
+          FIXTURE=tests/tests/swfs/avm1/moviecliploader_unload_during_incremental_preload
+          git checkout refs/remotes/origin/compact-fixture -- "$FIXTURE"
+          sed -i 's/^num_ticks = 40$/num_ticks = 230/' "$FIXTURE/test.toml"
+          git rm "$FIXTURE/child.swfasm"
+          git add -A "$FIXTURE"
+          git commit --amend --no-edit
+
+          continue_rebase() {
+            while ! GIT_EDITOR=true git rebase --continue; do
+              mapfile -t conflicts < <(git diff --name-only --diff-filter=U)
+              if [[ ${#conflicts[@]} -ne 1 || "${conflicts[0]}" != "$FIXTURE/output.ruffle.txt" ]]; then
+                git status --short
+                echo "Unexpected rebase conflict: ${conflicts[*]}"
+                exit 1
+              fi
+              step=$(cat .git/rebase-merge/msgnum)
+              if [[ "$step" == "7" ]]; then
+                # Retain the compact fixture's base output until final fix.
+                git checkout --ours -- "$FIXTURE/output.ruffle.txt"
+                git add "$FIXTURE/output.ruffle.txt"
+              elif [[ "$step" == "10" ]]; then
+                # The final commit removes the known-failure trace entirely.
+                git rm -f "$FIXTURE/output.ruffle.txt"
+              else
+                echo "Unexpected conflict while replaying commit $step"
+                exit 1
+              fi
+            done
+          }
+          continue_rebase
+
+          # The sequence pauses at the original final implementation commit.
+          sed -i 's/^num_ticks = 230$/num_ticks = 40/' "$FIXTURE/test.toml"
+          git add "$FIXTURE/test.toml"
+          git commit --amend --no-edit
+          GIT_EDITOR=true git rebase --continue
+
+          test "$(git rev-list --count upstream/master..HEAD)" = 10
+          test "$(git rev-parse HEAD~9)" = "$(git rev-parse upstream/master)"
+          test "$(git show HEAD:"$FIXTURE/test.toml" | grep -c '^known_failure = true$')" = 0
+          test "$(git show HEAD:"$FIXTURE/test.toml" | grep '^num_ticks = ')" = "num_ticks = 40"
+          ! git cat-file -e "HEAD:$FIXTURE/child.swfasm"
+          ! git cat-file -e "HEAD:$FIXTURE/output.ruffle.txt"
+          git diff --check upstream/master..HEAD
+
+          FIRST_COMMIT=$(git rev-list --reverse upstream/master..HEAD | head -n 1)
+          echo "REBASED_HEAD=$(git rev-parse HEAD)"
+          echo "FIRST_COMMIT=$FIRST_COMMIT"
+          echo "REBASED_BASE=$(git rev-parse upstream/master)"
+          git log --oneline --reverse upstream/master..HEAD
+          git push origin HEAD:refs/heads/tests/avm1-unload-movie-library \
+            --force-with-lease=refs/heads/tests/avm1-unload-movie-library:$OLD_HEAD
+          git push origin "$FIRST_COMMIT":refs/heads/tests/avm1-unload-movie-regressions \
+            --force-with-lease=refs/heads/tests/avm1-unload-movie-regressions:$OLD_TEST_HEAD
