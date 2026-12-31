@@ -1,0 +1,17 @@
+MovieClipLoader unload during incremental preload test started
+loadClip returned
+onLoadStart
+onLoadProgress before unload
+unload requested from onLoadProgress
+unloadMovie returned from onLoadProgress
+onLoadProgress after unload
+onLoadComplete status=0
+onLoadInit loadedMarker=undefined
+summary progress callback after unload=true
+summary complete received=true
+summary init received=true
+summary error received=false
+summary unload requested=true
+summary target frames=0/0
+summary target loadedMarker=undefined
+PRELOAD_PROGRESS_UNLOAD_TRACE_FINISHED
