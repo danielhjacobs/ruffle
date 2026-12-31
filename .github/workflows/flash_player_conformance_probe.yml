@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "probe/preload-fixture-*"
+      - "probe/preload-base-*"
 
 permissions:
   contents: read
