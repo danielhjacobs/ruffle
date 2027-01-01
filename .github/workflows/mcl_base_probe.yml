@@ -30,7 +30,8 @@ jobs:
       - name: Compile fixture
         run: |
           set -euo pipefail
-          cargo testutils compile "$TEST_PATH" 2>&1 | tee "$RESULT_DIR-compile.log"
+          mkdir -p "$RESULT_DIR"
+          cargo testutils compile "$TEST_PATH" 2>&1 | tee "$RESULT_DIR/compile.log"
       - name: Run Ruffle on PR base and capture its trace
         shell: bash
         run: |
