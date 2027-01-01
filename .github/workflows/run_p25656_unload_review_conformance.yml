@@ -29,6 +29,7 @@ jobs:
       artifact_suffix: ${{ matrix.artifact_suffix }}
 
   head_ruffle:
+    if: always()
     name: PR-head Ruffle / ${{ matrix.artifact_suffix }}
     needs: flash_base
     runs-on: ubuntu-24.04
