@@ -1,5 +1,7 @@
 trace("MovieClipLoader unload/failure ordering test started");
 
+var terminalCount = 0;
+var initCount = 0;
 var goodProgress = 0;
 var goodComplete = 0;
 var goodError = 0;
@@ -9,7 +11,20 @@ var unknownError = 0;
 var missingProgress = 0;
 var missingComplete = 0;
 var missingError = 0;
-var frame = 0;
+var finished = false;
+
+function checkFinished() {
+    if (!finished && terminalCount == 3 && initCount == 2) {
+        finished = true;
+        trace("summary valid progress=" + goodProgress
+            + " complete=" + goodComplete + " error=" + goodError);
+        trace("summary unknown progress=" + unknownProgress
+            + " complete=" + unknownComplete + " error=" + unknownError);
+        trace("summary missing progress=" + missingProgress
+            + " complete=" + missingComplete + " error=" + missingError);
+        trace("MOVIECLIPLOADER_PROGRESS_FAILURE_ORDER_COMPLETE");
+    }
+}
 
 var goodTarget = this.createEmptyMovieClip("goodTarget", 1);
 var unknownTarget = this.createEmptyMovieClip("unknownTarget", 2);
@@ -28,14 +43,20 @@ goodListener.onLoadProgress = function(clip, loaded, total) {
 };
 goodListener.onLoadComplete = function(clip, status) {
     goodComplete++;
+    terminalCount++;
     trace("valid onLoadComplete " + status);
+    checkFinished();
 };
 goodListener.onLoadInit = function(clip) {
+    initCount++;
     trace("valid onLoadInit");
+    checkFinished();
 };
 goodListener.onLoadError = function(clip, code, status) {
     goodError++;
+    terminalCount++;
     trace("valid onLoadError " + code + " " + status);
+    checkFinished();
 };
 goodLoader.addListener(goodListener);
 goodLoader.loadClip("child.swf", goodTarget);
@@ -53,14 +74,20 @@ unknownListener.onLoadProgress = function(clip, loaded, total) {
 };
 unknownListener.onLoadComplete = function(clip, status) {
     unknownComplete++;
+    terminalCount++;
     trace("unknown onLoadComplete " + status);
+    checkFinished();
 };
 unknownListener.onLoadInit = function(clip) {
+    initCount++;
     trace("unknown onLoadInit");
+    checkFinished();
 };
 unknownListener.onLoadError = function(clip, code, status) {
     unknownError++;
+    terminalCount++;
     trace("unknown onLoadError " + code + " " + status);
+    checkFinished();
 };
 unknownLoader.addListener(unknownListener);
 unknownLoader.loadClip("bad.swf", unknownTarget);
@@ -76,30 +103,22 @@ missingListener.onLoadProgress = function(clip, loaded, total) {
 };
 missingListener.onLoadComplete = function(clip, status) {
     missingComplete++;
+    terminalCount++;
     trace("missing onLoadComplete " + status);
+    checkFinished();
 };
 missingListener.onLoadInit = function(clip) {
+    initCount++;
     trace("missing onLoadInit");
+    checkFinished();
 };
 missingListener.onLoadError = function(clip, code, status) {
     missingError++;
+    terminalCount++;
     trace("missing onLoadError " + code + " " + status);
     clip.unloadMovie();
     trace("missing unloadMovie returned from error");
+    checkFinished();
 };
 missingLoader.addListener(missingListener);
 missingLoader.loadClip("missing.swf", missingTarget);
-
-this.onEnterFrame = function() {
-    frame++;
-    if (frame == 40) {
-        trace("summary valid progress=" + goodProgress
-            + " complete=" + goodComplete + " error=" + goodError);
-        trace("summary unknown progress=" + unknownProgress
-            + " complete=" + unknownComplete + " error=" + unknownError);
-        trace("summary missing progress=" + missingProgress
-            + " complete=" + missingComplete + " error=" + missingError);
-        trace("MOVIECLIPLOADER_PROGRESS_FAILURE_ORDER_COMPLETE");
-        delete this.onEnterFrame;
-    }
-};
