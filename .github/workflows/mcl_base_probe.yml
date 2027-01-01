@@ -1,0 +1,71 @@
+name: MCL PR-base trace probe
+
+on:
+  push:
+    branches:
+      - validate/mcl-base-probe-20261231
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    env:
+      TEST_PATH: avm1/moviecliploader_unload_failure_order
+      RESULT_DIR: target/mcl-base-probe
+      XDG_RUNTIME_DIR: ""
+      CARGO_INCREMENTAL: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+      - name: Cache Cargo output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: mcl-pr-base-probe
+      - name: Compile fixture
+        run: |
+          set -euo pipefail
+          cargo testutils compile "$TEST_PATH" 2>&1 | tee "$RESULT_DIR-compile.log"
+      - name: Run Ruffle on PR base and capture its trace
+        shell: bash
+        run: |
+          set -uo pipefail
+          TEST_DIR="tests/tests/swfs/$TEST_PATH"
+          mkdir -p "$RESULT_DIR"
+          run_test() {
+            local log="$1"
+            cargo test --locked --profile ci --package tests --test tests \
+              --features "lzma,jpegxr,imgtests,freetype" \
+              -- "$TEST_PATH" --nocapture 2>&1 | tee "$log"
+            return "${PIPESTATUS[0]}"
+          }
+          set +e
+          run_test "$RESULT_DIR/ruffle-first.log"
+          first_status=$?
+          set -e
+          if [[ -f "$TEST_DIR/output.ruffle.txt" ]]; then
+            echo "Captured the PR-base Ruffle-only trace."
+            run_test "$RESULT_DIR/ruffle-verify.log"
+          elif [[ "$first_status" -ne 0 ]]; then
+            echo "The PR-base run failed without producing a trace baseline." >&2
+            exit "$first_status"
+          else
+            echo "PR-base Ruffle matches the Flash baseline; no Ruffle-only output is needed."
+          fi
+      - name: Collect artifacts
+        if: always()
+        run: |
+          mkdir -p "$RESULT_DIR/test"
+          cp -a "tests/tests/swfs/$TEST_PATH/." "$RESULT_DIR/test/"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mcl-pr-base-trace-20261231
+          path: target/mcl-base-probe/
+          if-no-files-found: warn
+          retention-days: 14
