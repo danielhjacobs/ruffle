@@ -1,0 +1,39 @@
+name: PR 25656 unload review conformance
+
+on:
+  push:
+    branches:
+      - validate/p25656-unload-issue-runner-20261231
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    name: ${{ matrix.artifact_suffix }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - test_path: avm2/avm1_loader_root_unload
+            marker: AVM2_LOADER_AVM1_SELF_UNLOAD_COMPLETE
+            checkout_ref: validate/p25656-unload-issue-base-20261231
+            artifact_suffix: loader-root-unload-base
+          - test_path: avm2/avm1_loader_root_unload
+            marker: AVM2_LOADER_AVM1_SELF_UNLOAD_COMPLETE
+            checkout_ref: validate/p25656-unload-issue-head-20261231
+            artifact_suffix: loader-root-unload-head
+          - test_path: avm1/moviecliploader_unload_failure_order
+            marker: MOVIECLIPLOADER_PROGRESS_FAILURE_ORDER_COMPLETE
+            checkout_ref: validate/p25656-unload-issue-base-20261231
+            artifact_suffix: mcl-failure-order-base
+          - test_path: avm1/moviecliploader_unload_failure_order
+            marker: MOVIECLIPLOADER_PROGRESS_FAILURE_ORDER_COMPLETE
+            checkout_ref: validate/p25656-unload-issue-head-20261231
+            artifact_suffix: mcl-failure-order-head
+    uses: ./.github/workflows/flash_player_conformance.yml
+    with:
+      test_path: ${{ matrix.test_path }}
+      flash_completion_marker: ${{ matrix.marker }}
+      checkout_ref: ${{ matrix.checkout_ref }}
+      artifact_suffix: ${{ matrix.artifact_suffix }}
