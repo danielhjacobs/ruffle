@@ -187,3 +187,5 @@ jobs:
           path: target/flash-player-conformance-head/
           if-no-files-found: warn
           retention-days: 14
+
+# Keep this workflow isolated from PR 25656 itself; it only validates temporary test refs.
