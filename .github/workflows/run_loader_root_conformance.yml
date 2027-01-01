@@ -1,0 +1,13 @@
+name: Validate AVM1 Loader root unload with Flash Player
+on:
+  push:
+    branches:
+      - validate/avm1-loader-root-unload-clean-20270101
+jobs:
+  conformance:
+    uses: ./.github/workflows/flash_player_conformance.yml
+    with:
+      test_path: avm2/avm1_loader_root_unload
+      flash_completion_marker: AVM2_LOADER_AVM1_SELF_UNLOAD_COMPLETE
+      checkout_ref: validate/avm1-loader-root-unload-clean-20270101
+      artifact_suffix: loader-root-unload-clean

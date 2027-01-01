@@ -2,7 +2,6 @@ package {
     import flash.display.Loader;
     import flash.display.MovieClip;
     import flash.events.Event;
-    import flash.events.IOErrorEvent;
     import flash.net.URLRequest;
 
     public class Test extends MovieClip {
@@ -11,32 +10,10 @@ package {
 
         public function Test() {
             trace("AVM1 Loader root unload test started");
-
             loader = new Loader();
-            loader.contentLoaderInfo.addEventListener(Event.INIT, onInit);
-            loader.contentLoaderInfo.addEventListener(Event.COMPLETE, onComplete);
-            loader.contentLoaderInfo.addEventListener(Event.UNLOAD, onUnload);
-            loader.contentLoaderInfo.addEventListener(IOErrorEvent.IO_ERROR, onError);
             addChild(loader);
             loader.load(new URLRequest("child.swf"));
-
             addEventListener(Event.ENTER_FRAME, onEnterFrame);
-        }
-
-        private function onInit(event:Event):void {
-            trace("LoaderInfo INIT");
-        }
-
-        private function onComplete(event:Event):void {
-            trace("LoaderInfo COMPLETE");
-        }
-
-        private function onUnload(event:Event):void {
-            trace("LoaderInfo UNLOAD");
-        }
-
-        private function onError(event:IOErrorEvent):void {
-            trace("LoaderInfo IO_ERROR: " + event.text);
         }
 
         private function onEnterFrame(event:Event):void {

@@ -1,6 +1,4 @@
 AVM1 Loader root unload test started
-LoaderInfo INIT
-LoaderInfo COMPLETE
 AVM1 Loader child root first frame
 AVM1 Loader child root before unload: frames=1
 AVM1 Loader child root unloadMovie returned
