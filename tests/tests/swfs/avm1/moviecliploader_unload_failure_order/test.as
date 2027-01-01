@@ -11,10 +11,13 @@ var unknownError = 0;
 var missingProgress = 0;
 var missingComplete = 0;
 var missingError = 0;
+var controlProgress = 0;
+var controlComplete = 0;
+var controlError = 0;
 var finished = false;
 
 function checkFinished() {
-    if (!finished && terminalCount == 3 && initCount == 2) {
+    if (!finished && terminalCount == 4 && initCount == 3) {
         finished = true;
         trace("summary valid progress=" + goodProgress
             + " complete=" + goodComplete + " error=" + goodError);
@@ -22,6 +25,8 @@ function checkFinished() {
             + " complete=" + unknownComplete + " error=" + unknownError);
         trace("summary missing progress=" + missingProgress
             + " complete=" + missingComplete + " error=" + missingError);
+        trace("summary control progress=" + controlProgress
+            + " complete=" + controlComplete + " error=" + controlError);
         trace("MOVIECLIPLOADER_PROGRESS_FAILURE_ORDER_COMPLETE");
     }
 }
@@ -29,6 +34,7 @@ function checkFinished() {
 var goodTarget = this.createEmptyMovieClip("goodTarget", 1);
 var unknownTarget = this.createEmptyMovieClip("unknownTarget", 2);
 var missingTarget = this.createEmptyMovieClip("missingTarget", 3);
+var controlTarget = this.createEmptyMovieClip("controlTarget", 4);
 
 var goodLoader = new MovieClipLoader();
 var goodListener = {};
@@ -122,3 +128,32 @@ missingListener.onLoadError = function(clip, code, status) {
 };
 missingLoader.addListener(missingListener);
 missingLoader.loadClip("missing.swf", missingTarget);
+
+var controlLoader = new MovieClipLoader();
+var controlListener = {};
+controlListener.onLoadStart = function(clip) {
+    trace("control onLoadStart");
+};
+controlListener.onLoadProgress = function(clip, loaded, total) {
+    controlProgress++;
+    trace("control onLoadProgress " + loaded + "/" + total);
+};
+controlListener.onLoadComplete = function(clip, status) {
+    controlComplete++;
+    terminalCount++;
+    trace("control onLoadComplete " + status);
+    checkFinished();
+};
+controlListener.onLoadInit = function(clip) {
+    initCount++;
+    trace("control onLoadInit");
+    checkFinished();
+};
+controlListener.onLoadError = function(clip, code, status) {
+    controlError++;
+    terminalCount++;
+    trace("control onLoadError " + code + " " + status);
+    checkFinished();
+};
+controlLoader.addListener(controlListener);
+controlLoader.loadClip("child.swf", controlTarget);
