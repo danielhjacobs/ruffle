@@ -10,28 +10,7 @@ permissions:
 
 jobs:
   flash_base:
-    name: Flash 32 and base Ruffle / ${{ matrix.artifact_suffix }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - test_path: avm2/avm1_loader_root_unload
-            marker: AVM2_LOADER_AVM1_SELF_UNLOAD_COMPLETE
-            artifact_suffix: loader-root-base
-          - test_path: avm1/moviecliploader_unload_failure_order
-            marker: MOVIECLIPLOADER_PROGRESS_FAILURE_ORDER_COMPLETE
-            artifact_suffix: mcl-failure-order-base
-    uses: ./.github/workflows/flash_player_conformance.yml
-    with:
-      test_path: ${{ matrix.test_path }}
-      flash_completion_marker: ${{ matrix.marker }}
-      checkout_ref: validate/p25656-unload-issue-base-20261231
-      artifact_suffix: ${{ matrix.artifact_suffix }}
-
-  head_ruffle:
-    if: always()
-    name: PR-head Ruffle / ${{ matrix.artifact_suffix }}
-    needs: flash_base
+    name: Flash Player 32 / ${{ matrix.artifact_suffix }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -39,16 +18,130 @@ jobs:
         include:
           - test_path: avm2/avm1_loader_root_unload
             marker: AVM2_LOADER_AVM1_SELF_UNLOAD_COMPLETE
-            artifact_suffix: loader-root-base
+            artifact_suffix: loader-root
           - test_path: avm1/moviecliploader_unload_failure_order
             marker: MOVIECLIPLOADER_PROGRESS_FAILURE_ORDER_COMPLETE
-            artifact_suffix: mcl-failure-order-base
+            artifact_suffix: mcl-failure-order
+    env:
+      TEST_PATH: ${{ matrix.test_path }}
+      FLASH_COMPLETION_MARKER: ${{ matrix.marker }}
+      ARTIFACT_SUFFIX: ${{ matrix.artifact_suffix }}
+      RESULT_DIR: target/unload-review-flash
+      XDG_RUNTIME_DIR: ""
+      CARGO_INCREMENTAL: "1"
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: validate/p25656-unload-issue-base-20261231
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+          sudo apt-get install -y xvfb libgtk2.0-0t64 libnss3 libnspr4 libasound2t64 libxss1
+
+      - name: Cache Cargo output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "flash-player-conformance"
+
+      - name: Validate test path and compile SWF
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$TEST_PATH" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$ ]]; then
+            echo "Invalid test path: $TEST_PATH" >&2
+            exit 1
+          fi
+          TEST_DIR="tests/tests/swfs/$TEST_PATH"
+          test -d "$TEST_DIR"
+          test -f "$TEST_DIR/test.toml"
+          mkdir -p "$RESULT_DIR"
+          echo "$TEST_PATH" > "$RESULT_DIR/test-path.txt"
+          echo "TEST_DIR=$TEST_DIR" >> "$GITHUB_ENV"
+          cargo testutils compile "$TEST_PATH" 2>&1 | tee "$RESULT_DIR/compile.log"
+
+      - name: Install Flash Player 32 debugger
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 --retry-all-errors \
+            https://fpdownload.macromedia.com/pub/flashplayer/updaters/32/flash_player_sa_linux_debug.x86_64.tar.gz \
+            --output /tmp/flash-player-debugger.tar.gz
+          mkdir -p /tmp/flash-player-debugger
+          tar -xzf /tmp/flash-player-debugger.tar.gz -C /tmp/flash-player-debugger
+          FLASH_PLAYER="$(find /tmp/flash-player-debugger -type f -name flashplayerdebugger -print -quit)"
+          test -n "$FLASH_PLAYER"
+          chmod +x "$FLASH_PLAYER"
+          ldd "$FLASH_PLAYER" | tee "$RESULT_DIR/flash-player-ldd.txt"
+          if grep -q "not found" "$RESULT_DIR/flash-player-ldd.txt"; then
+            echo "Flash Player has unresolved shared-library dependencies" >&2
+            exit 1
+          fi
+          cat > .flash_players.toml <<EOF
+          [[players]]
+          version = 32
+          path = "$FLASH_PLAYER"
+          EOF
+
+      - name: Execute in Flash Player and require completion marker
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo testutils execute --save-output --max-duration 10 --max-idle 3 "$TEST_PATH" \
+            2>&1 | tee "$RESULT_DIR/flash-run.log"
+          if [[ ! -f "$TEST_DIR/output.txt" ]] || ! grep -Fq -- "$FLASH_COMPLETION_MARKER" "$TEST_DIR/output.txt"; then
+            echo "Flash Player output did not contain the required completion marker." >&2
+            exit 1
+          fi
+
+      - name: Collect Flash baseline and test inputs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULT_DIR/test"
+          if [[ -n "${TEST_DIR:-}" && -d "$TEST_DIR" ]]; then
+            cp -a "$TEST_DIR/." "$RESULT_DIR/test/"
+          fi
+          if [[ -f .flash_players.toml ]]; then
+            cp .flash_players.toml "$RESULT_DIR/flash_players.toml"
+          fi
+
+      - name: Upload Flash baseline
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unload-review-flash-${{ github.run_id }}-${{ matrix.artifact_suffix }}
+          path: target/unload-review-flash/
+          if-no-files-found: warn
+          retention-days: 14
+
+  head_ruffle:
+    name: PR-head Ruffle / ${{ matrix.artifact_suffix }}
+    needs: flash_base
+    if: always() && needs.flash_base.result != 'cancelled'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - test_path: avm2/avm1_loader_root_unload
+            marker: AVM2_LOADER_AVM1_SELF_UNLOAD_COMPLETE
+            artifact_suffix: loader-root
+          - test_path: avm1/moviecliploader_unload_failure_order
+            marker: MOVIECLIPLOADER_PROGRESS_FAILURE_ORDER_COMPLETE
+            artifact_suffix: mcl-failure-order
     env:
       FEATURES: lzma,jpegxr,imgtests,freetype
       TEST_PATH: ${{ matrix.test_path }}
       FLASH_COMPLETION_MARKER: ${{ matrix.marker }}
       ARTIFACT_SUFFIX: ${{ matrix.artifact_suffix }}
-      RESULT_DIR: target/flash-player-conformance-head
+      RESULT_DIR: target/unload-review-ruffle
       XDG_RUNTIME_DIR: ""
       CARGO_INCREMENTAL: "1"
       RUFFLE_TEST_OPTS: "--compile-mode=use-precompiled"
@@ -65,20 +158,19 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y $(cat .github/linux-dependencies.txt)
-          sudo apt-get install -y xvfb libgtk2.0-0t64 libnss3 libnspr4 libasound2t64 libxss1
 
       - name: Cache Cargo output
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: "flash-player-conformance"
 
-      - name: Download the Flash Player 32 baseline
+      - name: Download Flash Player 32 baseline
         uses: actions/download-artifact@v7
         with:
-          name: flash-player-conformance-${{ github.run_id }}-${{ matrix.artifact_suffix }}
+          name: unload-review-flash-${{ github.run_id }}-${{ matrix.artifact_suffix }}
           path: ${{ env.RESULT_DIR }}
 
-      - name: Install compiled SWF and Flash output into PR-head checkout
+      - name: Install exact Flash-generated SWFs and baseline
         shell: bash
         run: |
           set -euo pipefail
@@ -86,15 +178,14 @@ jobs:
           mkdir -p "$TEST_DIR"
           cp "$RESULT_DIR/test/test.swf" "$TEST_DIR/test.swf"
           cp "$RESULT_DIR/test/output.txt" "$TEST_DIR/output.txt"
-          for name in child.swf bad.swf; do
-            if [[ -f "$RESULT_DIR/test/$name" ]]; then
-              cp "$RESULT_DIR/test/$name" "$TEST_DIR/$name"
-            fi
+          for file in "$RESULT_DIR"/test/*.swf; do
+            [[ -f "$file" ]] || continue
+            name="$(basename "$file")"
+            [[ "$name" == "test.swf" ]] || cp "$file" "$TEST_DIR/$name"
           done
           grep -Fq -- "$FLASH_COMPLETION_MARKER" "$TEST_DIR/output.txt"
-          printf '%s\n' "$TEST_PATH" > "$RESULT_DIR/test-path.txt"
 
-      - name: Execute PR-head Ruffle and capture a differing trace
+      - name: Run PR-head Ruffle and capture a differing trace
         shell: bash
         run: |
           set -euo pipefail
@@ -114,7 +205,6 @@ jobs:
           }
 
           trace_generated_message="No trace to compare to! Saved actual trace as Ruffle-expected."
-
           if run_ruffle "$RESULT_DIR/ruffle-run.log"; then
             echo "PR-head Ruffle output matches Flash Player."
           else
@@ -124,58 +214,53 @@ jobs:
           import pathlib
           import re
           import sys
-
           path = pathlib.Path(sys.argv[1])
           contents = path.read_text()
           first_table = re.search(r"(?m)^\s*\[", contents)
           root_end = first_table.start() if first_table else len(contents)
           root = contents[:root_end]
-          known_failure = re.search(
+          match = re.search(
               r"(?m)^(?P<prefix>[ \t]*known_failure[ \t]*=[ \t]*)"
               r"(?P<value>true|false)(?P<suffix>[ \t]*(?:#.*)?)$",
               root,
           )
-          if known_failure:
-              start, end = known_failure.span("value")
+          if match:
+              start, end = match.span("value")
               contents = contents[:start] + "true" + contents[end:]
           else:
               contents = "known_failure = true\n" + contents
           path.write_text(contents)
           PY
-
             if run_ruffle "$RESULT_DIR/ruffle-baseline-generation.log"; then
               generation_status=0
             else
               generation_status=$?
             fi
-
             if grep -Fq "$trace_generated_message" "$RESULT_DIR/ruffle-baseline-generation.log" \
               && [[ -f "$TEST_DIR/output.ruffle.txt" ]]; then
-              echo "Captured a PR-head Ruffle trace that differs from Flash Player."
+              echo "Captured PR-head Ruffle output that differs from Flash Player."
             else
               cp "$RESULT_DIR/test.toml.original" "$TEST_DIR/test.toml"
-              echo "The PR-head failure did not produce a trace baseline." >&2
+              echo "PR-head Ruffle failed without producing a trace baseline." >&2
               exit "$initial_status"
             fi
-
             if run_ruffle "$RESULT_DIR/ruffle-baseline-verification.log"; then
               echo "PR-head Ruffle trace baseline verified."
             else
               verification_status=$?
-              echo "PR-head Ruffle did not match its captured trace." >&2
+              echo "PR-head Ruffle did not reproduce its captured trace." >&2
               exit "$verification_status"
             fi
           fi
 
-      - name: Collect PR-head test sources and output
+      - name: Collect PR-head outputs
         if: always()
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RESULT_DIR"
+          mkdir -p "$RESULT_DIR/test"
           TEST_DIR="tests/tests/swfs/$TEST_PATH"
           if [[ -d "$TEST_DIR" ]]; then
-            mkdir -p "$RESULT_DIR/test"
             cp -a "$TEST_DIR/." "$RESULT_DIR/test/"
           fi
 
@@ -183,9 +268,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: flash-player-conformance-${{ github.run_id }}-${{ matrix.artifact_suffix }}-pr-head
-          path: target/flash-player-conformance-head/
+          name: unload-review-ruffle-${{ github.run_id }}-${{ matrix.artifact_suffix }}
+          path: target/unload-review-ruffle/
           if-no-files-found: warn
           retention-days: 14
-
-# Keep this workflow isolated from PR 25656 itself; it only validates temporary test refs.
