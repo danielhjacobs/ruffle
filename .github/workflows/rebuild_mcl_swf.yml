@@ -1,0 +1,37 @@
+name: Rebuild MCL fixture SWF
+
+on:
+  push:
+    branches:
+      - validate/mcl-swf-build-runner-20261231
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      TEST_PATH: avm1/moviecliploader_unload_failure_order
+      XDG_RUNTIME_DIR: ""
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: danielhjacobs/ruffle
+          ref: validate/unload-history-v3
+          persist-credentials: true
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+      - name: Compile test SWFs
+        run: |
+          cargo testutils compile "$TEST_PATH"
+      - name: Commit regenerated fixture
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "tests/tests/swfs/$TEST_PATH/test.swf"
+          git commit -m "test: Rebuild MovieClipLoader callback fixture"
+          git push origin HEAD:refs/heads/validate/unload-history-v3
