@@ -9,31 +9,180 @@ permissions:
   contents: read
 
 jobs:
-  conformance:
-    name: ${{ matrix.artifact_suffix }}
+  flash_base:
+    name: Flash 32 and base Ruffle / ${{ matrix.artifact_suffix }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - test_path: avm2/avm1_loader_root_unload
             marker: AVM2_LOADER_AVM1_SELF_UNLOAD_COMPLETE
-            checkout_ref: validate/p25656-unload-issue-base-20261231
-            artifact_suffix: loader-root-unload-base
-          - test_path: avm2/avm1_loader_root_unload
-            marker: AVM2_LOADER_AVM1_SELF_UNLOAD_COMPLETE
-            checkout_ref: validate/p25656-unload-issue-head-20261231
-            artifact_suffix: loader-root-unload-head
+            artifact_suffix: loader-root-base
           - test_path: avm1/moviecliploader_unload_failure_order
             marker: MOVIECLIPLOADER_PROGRESS_FAILURE_ORDER_COMPLETE
-            checkout_ref: validate/p25656-unload-issue-base-20261231
             artifact_suffix: mcl-failure-order-base
-          - test_path: avm1/moviecliploader_unload_failure_order
-            marker: MOVIECLIPLOADER_PROGRESS_FAILURE_ORDER_COMPLETE
-            checkout_ref: validate/p25656-unload-issue-head-20261231
-            artifact_suffix: mcl-failure-order-head
     uses: ./.github/workflows/flash_player_conformance.yml
     with:
       test_path: ${{ matrix.test_path }}
       flash_completion_marker: ${{ matrix.marker }}
-      checkout_ref: ${{ matrix.checkout_ref }}
+      checkout_ref: validate/p25656-unload-issue-base-20261231
       artifact_suffix: ${{ matrix.artifact_suffix }}
+
+  head_ruffle:
+    name: PR-head Ruffle / ${{ matrix.artifact_suffix }}
+    needs: flash_base
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - test_path: avm2/avm1_loader_root_unload
+            marker: AVM2_LOADER_AVM1_SELF_UNLOAD_COMPLETE
+            artifact_suffix: loader-root-base
+          - test_path: avm1/moviecliploader_unload_failure_order
+            marker: MOVIECLIPLOADER_PROGRESS_FAILURE_ORDER_COMPLETE
+            artifact_suffix: mcl-failure-order-base
+    env:
+      FEATURES: lzma,jpegxr,imgtests,freetype
+      TEST_PATH: ${{ matrix.test_path }}
+      FLASH_COMPLETION_MARKER: ${{ matrix.marker }}
+      ARTIFACT_SUFFIX: ${{ matrix.artifact_suffix }}
+      RESULT_DIR: target/flash-player-conformance-head
+      XDG_RUNTIME_DIR: ""
+      CARGO_INCREMENTAL: "1"
+      RUFFLE_TEST_OPTS: "--compile-mode=use-precompiled"
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: validate/p25656-unload-issue-head-20261231
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/linux-dependencies.txt)
+          sudo apt-get install -y xvfb libgtk2.0-0t64 libnss3 libnspr4 libasound2t64 libxss1
+
+      - name: Cache Cargo output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "flash-player-conformance"
+
+      - name: Download the Flash Player 32 baseline
+        uses: actions/download-artifact@v7
+        with:
+          name: flash-player-conformance-${{ github.run_id }}-${{ matrix.artifact_suffix }}
+          path: ${{ env.RESULT_DIR }}
+
+      - name: Install compiled SWF and Flash output into PR-head checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEST_DIR="tests/tests/swfs/$TEST_PATH"
+          mkdir -p "$TEST_DIR"
+          cp "$RESULT_DIR/test/test.swf" "$TEST_DIR/test.swf"
+          cp "$RESULT_DIR/test/output.txt" "$TEST_DIR/output.txt"
+          for name in child.swf bad.swf; do
+            if [[ -f "$RESULT_DIR/test/$name" ]]; then
+              cp "$RESULT_DIR/test/$name" "$TEST_DIR/$name"
+            fi
+          done
+          grep -Fq -- "$FLASH_COMPLETION_MARKER" "$TEST_DIR/output.txt"
+          printf '%s\n' "$TEST_PATH" > "$RESULT_DIR/test-path.txt"
+
+      - name: Execute PR-head Ruffle and capture a differing trace
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEST_DIR="tests/tests/swfs/$TEST_PATH"
+          mkdir -p "$RESULT_DIR"
+
+          run_ruffle() {
+            local log_file="$1"
+            set +e
+            cargo test --locked --profile ci --package tests --test tests \
+              --features "$FEATURES" \
+              -- "$TEST_PATH" --nocapture \
+              2>&1 | tee "$log_file"
+            local status=${PIPESTATUS[0]}
+            set -e
+            return "$status"
+          }
+
+          trace_generated_message="No trace to compare to! Saved actual trace as Ruffle-expected."
+
+          if run_ruffle "$RESULT_DIR/ruffle-run.log"; then
+            echo "PR-head Ruffle output matches Flash Player."
+          else
+            initial_status=$?
+            cp "$TEST_DIR/test.toml" "$RESULT_DIR/test.toml.original"
+            python3 - "$TEST_DIR/test.toml" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          contents = path.read_text()
+          first_table = re.search(r"(?m)^\s*\[", contents)
+          root_end = first_table.start() if first_table else len(contents)
+          root = contents[:root_end]
+          known_failure = re.search(
+              r"(?m)^(?P<prefix>[ \t]*known_failure[ \t]*=[ \t]*)"
+              r"(?P<value>true|false)(?P<suffix>[ \t]*(?:#.*)?)$",
+              root,
+          )
+          if known_failure:
+              start, end = known_failure.span("value")
+              contents = contents[:start] + "true" + contents[end:]
+          else:
+              contents = "known_failure = true\n" + contents
+          path.write_text(contents)
+          PY
+
+            if run_ruffle "$RESULT_DIR/ruffle-baseline-generation.log"; then
+              generation_status=0
+            else
+              generation_status=$?
+            fi
+
+            if grep -Fq "$trace_generated_message" "$RESULT_DIR/ruffle-baseline-generation.log" \
+              && [[ -f "$TEST_DIR/output.ruffle.txt" ]]; then
+              echo "Captured a PR-head Ruffle trace that differs from Flash Player."
+            else
+              cp "$RESULT_DIR/test.toml.original" "$TEST_DIR/test.toml"
+              echo "The PR-head failure did not produce a trace baseline." >&2
+              exit "$initial_status"
+            fi
+
+            if run_ruffle "$RESULT_DIR/ruffle-baseline-verification.log"; then
+              echo "PR-head Ruffle trace baseline verified."
+            else
+              verification_status=$?
+              echo "PR-head Ruffle did not match its captured trace." >&2
+              exit "$verification_status"
+            fi
+          fi
+
+      - name: Collect PR-head test sources and output
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULT_DIR"
+          TEST_DIR="tests/tests/swfs/$TEST_PATH"
+          if [[ -d "$TEST_DIR" ]]; then
+            mkdir -p "$RESULT_DIR/test"
+            cp -a "$TEST_DIR/." "$RESULT_DIR/test/"
+          fi
+
+      - name: Upload PR-head Ruffle results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flash-player-conformance-${{ github.run_id }}-${{ matrix.artifact_suffix }}-pr-head
+          path: target/flash-player-conformance-head/
+          if-no-files-found: warn
+          retention-days: 14
