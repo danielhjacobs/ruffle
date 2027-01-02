@@ -1,0 +1,96 @@
+name: Validate unloadMovie commit history
+# Trigger the commit-by-commit validator from a fork-only PR as well.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches:
+      - validate/unload-sequential-upstream
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Lints and full tests for each commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      FEATURES: lzma,jpegxr,imgtests,freetype
+      TEST_OPTS: --workspace --locked --no-fail-fast -j 4
+      CARGO_INCREMENTAL: '1'
+      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt install -y $(cat .github/linux-dependencies.txt)
+
+      - name: Install cargo nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - name: Install panache
+        uses: taiki-e/install-action@v2
+        with:
+          tool: panache@3.20.0
+
+      - name: Validate every commit independently
+        shell: bash
+        env:
+          RUFFLE_TEST_OPTS: "--compile-mode=compile-and-verify"
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "${PR_BASE_SHA}" "${PR_HEAD_SHA}"
+          mapfile -t commits < <(git rev-list --reverse "${PR_BASE_SHA}..${PR_HEAD_SHA}")
+
+          if [[ "${#commits[@]}" -ne 10 ]]; then
+            echo "::error::Expected exactly 10 PR commits, found ${#commits[@]}"
+            exit 1
+          fi
+
+          printf 'Validating commits in PR order:\n'
+          printf '  %s\n' "${commits[@]}"
+
+          for sha in "${commits[@]}"; do
+            echo "::group::Validate commit ${sha}"
+            git checkout --detach "${sha}"
+
+            cargo fmt --all -- --check
+            cargo clippy --all --all-features --tests -- -D warnings
+            cargo clippy --all --all-features -- -D warnings
+            RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+
+            cargo nextest run --profile ci --cargo-profile ci ${TEST_OPTS} --features ${FEATURES}
+            cargo test --doc --profile ci ${TEST_OPTS} --features ${FEATURES}
+
+            (
+              cd web/packages/core
+              RUSTFLAGS='-D warnings --cfg=web_sys_unstable_apis --cfg=getrandom_backend="wasm_js" -Aunknown_lints -C target-feature=+bulk-memory,+simd128,+nontrapping-fptoint,+sign-ext,+reference-types' \
+                cargo build --locked --target wasm32-unknown-unknown --profile web-wasm-extensions --all-features
+            )
+            echo "::endgroup::"
+          done
+
+      - name: Check fuzz formatting and clippy
+        shell: bash
+        run: |
+          cd fuzz
+          cargo fmt --all -- --check
+          cargo clippy --all -- -D warnings
+
+      - name: Check Markdown formatting
+        run: panache format --check .
